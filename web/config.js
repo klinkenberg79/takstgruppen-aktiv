@@ -1,7 +1,6 @@
-// Fylles inn fra Supabase: Project Settings -> API Keys.
-// Begge verdiene er laget for å ligge i nettleseren. Den hemmelige
-// nøkkelen (secret / service_role) skal ALDRI inn her.
+// Supabase-adresse og offentlig nøkkel. Begge er laget for å ligge i
+// nettleseren. Den hemmelige nøkkelen (secret / service_role) skal ALDRI inn her.
 window.TA_CONFIG = {
-  supabaseUrl: "https://DITT-PROSJEKT.supabase.co",
-  supabaseKey: "sb_publishable_ELLER_ANON_NOKKEL",
+  supabaseUrl: "https://qnjqiwihwtthjemrsfnc.supabase.co",
+  supabaseKey: "sb_publishable_7yJdyJoRE8I5J8iv30OARA_bSV1FHnR",
 };
