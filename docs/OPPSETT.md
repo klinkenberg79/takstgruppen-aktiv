@@ -52,11 +52,13 @@ Da kan Claude legge inn filene og jobbe videre via pull requests som du godkjenn
 4. Ny query: lim inn hele `supabase/seed.sql` og trykk **Run**.
 5. Kontroll: **Table Editor** skal vise 13 tabeller, og `aktivitetstyper` skal ha 15 rader.
 
-### B3. Innlogging
-1. **Authentication** → **Sign In / Providers**: sjekk at **Email** er på og at **Allow new users to sign up** er på. (Det er databasen som stopper e-poster som ikke står på tilgangslisten.)
-2. **Authentication** → **URL Configuration**:
-   - Site URL: `https://<brukernavn>.github.io/takstgruppen-aktiv/`
-   - Redirect URLs: legg til den samme adressen med `**` til slutt, og `http://localhost:5173/**` for testing.
+### B3. Innlogging (e-post og passord)
+1. **Authentication** → **Sign In / Providers** → **Email**:
+   - **Enable Email provider**: på
+   - **Confirm email**: **av**. Da slipper vi å sende e-post, og deltakerne kommer rett inn når de lager bruker.
+   - Trykk **Save**.
+2. Under **Sign In / Providers**: sjekk at **Allow new users to sign up** er på. Det er databasen som stopper e-poster som ikke står på tilgangslisten.
+3. **Authentication** → **URL Configuration** → Site URL: `https://<brukernavn>.github.io/takstgruppen-aktiv/`
 
 ### B4. Hent adresse og nøkkel
 1. **Project Settings** → **Data API**: kopier **Project URL**.
@@ -67,24 +69,27 @@ Da kan Claude legge inn filene og jobbe videre via pull requests som du godkjenn
 
 ---
 
-## Del C: Test at alt henger sammen
+## Del C: Første innlogging
 
-Når Claude har lagt inn filene og adressen/nøkkelen:
-
-1. Vent 1–2 minutter etter siste endring, og åpne `https://<brukernavn>.github.io/takstgruppen-aktiv/`.
-2. Skriv inn jobb-e-posten din og trykk **Send innloggingslenke**.
-3. Trykk på lenken i e-posten. Du skal se navnet ditt, deltakernummer 101 og listen over aktivitetstyper.
-4. Gjør deg selv til admin: **SQL Editor** → kjør
+1. Åpne `https://<brukernavn>.github.io/takstgruppen-aktiv/` 1–2 minutter etter at Claude har lagt inn adressen og nøkkelen.
+2. Velg **Ny bruker**, skriv inn navn, jobb-e-post (@takstgruppen.as) og et passord, og trykk **Lag bruker og logg inn**.
+3. Gjør deg selv til admin: **SQL Editor** i Supabase → kjør
    ```sql
    update public.deltakere set er_admin = true where epost = 'din.epost@takstgruppen.as';
    ```
-   Last siden på nytt. «Admin» skal nå vise «Ja».
+4. Last appen på nytt. Under **Profil** har du nå admin-verktøyene:
+   - **Gi tilgang:** legg inn e-posten til eksterne partnere, eller private adresser til testere.
+   - **Opprett aksjon:** lag en «Testaksjon» som starter i dag, så får du poeng med en gang.
+   - **Flaggede økter:** godkjenn eller slett økter over 6 timer eller med urimelig fart.
+5. Meld deg på aksjonen på **Hjem**, lag et lag under **Lag**, og registrer en økt.
+
+**Glemt passord:** Admin setter nytt passord i Supabase under **Authentication** → **Users** → trykk på brukeren → **Reset password** / **Update user**.
 
 ---
 
 ## Godt å vite om gratisnivået
 
-- **E-post:** Supabase sin innebygde e-posttjeneste sender bare til medlemmer av Supabase-organisasjonen din, og bare noen få i timen. Den holder for testingen din. Før vi slipper inn flere deltakere, må vi koble på en egen e-posttjeneste (for eksempel Resend eller Brevo, begge har gratisnivå). Det krever at noen kan legge inn DNS-oppføringer for firmadomenet. Vi tar det i steg 3.
+- **E-post:** Med e-post og passord trenger vi ikke sende e-post. Vil dere senere ha innloggingslenke på e-post eller «glemt passord», må vi koble på en egen e-posttjeneste (for eksempel Resend eller Brevo, begge har gratisnivå).
 - **Pause:** Et gratisprosjekt settes på pause etter 7 dager helt uten bruk. Du starter det igjen med ett klikk i dashbordet, og ingen data forsvinner. Når appen er i bruk skjer ikke dette.
 - **Kapasitet:** 500 MB database og 50 000 aktive brukere i måneden. 50 deltakere bruker en brøkdel av dette.
-- **Eksterne partnere** legges inn av admin i tabellen `tillatte_eposter` (Table Editor → Insert row) før de logger inn første gang.
+- **Eksterne partnere** legges inn av admin under **Profil** → **Gi tilgang** før de lager bruker.

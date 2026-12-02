@@ -7,7 +7,7 @@ Aktivitetsapp for ansatte og samarbeidspartnere i Takstgruppen: vår- og høstak
 | Del | Teknologi | Kostnad |
 |---|---|---|
 | Nettside / mobil-UI | Statiske filer på GitHub Pages (`web/`) | Gratis (offentlig repo) |
-| Innlogging | Supabase Auth, innloggingslenke på e-post | Gratis |
+| Innlogging | Supabase Auth, e-post og passord | Gratis |
 | Database | Supabase Postgres med Row Level Security | Gratis (500 MB) |
 | Strava-import (steg 4) | Supabase Edge Function + webhook | Gratis |
 
@@ -17,8 +17,9 @@ Nettleseren snakker direkte med Supabase. Alle tilgangsregler ligger i databasen
 
 ```
 web/                     Det som publiseres på GitHub Pages
-  index.html             Appen (foreløpig demo med testdata)
-  oppsett-test.html      Test av innlogging og database
+  index.html, app.js     Appen, koblet til Supabase (viser demoen til config.js er fylt ut)
+  stil.css               Felles utseende
+  demo.html              Demo med testdata, uten database
   config.js              Supabase-adresse og offentlig nøkkel
 supabase/
   migrations/            Databaseskjema, kjøres i rekkefølge
