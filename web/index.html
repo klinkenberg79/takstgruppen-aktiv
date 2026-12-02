@@ -1,0 +1,784 @@
+<!doctype html>
+<html lang="nb">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Takstgruppen Aktiv</title>
+<style>body{margin:0}[hidden]{display:none!important}:root{padding-top:env(safe-area-inset-top,0px)}</style>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
+<style>
+/* Layout: mobilapp-skall, én kolonne (maks 520px), fast fanelinje nederst. Farger byttes til Takstgruppens profil senere. */
+:root {
+  --bg: #eef2f5;
+  --flate: #ffffff;
+  --flate2: #f5f8fa;
+  --tekst: #16222d;
+  --dempet: #5a6b7a;
+  --linje: #d9e1e8;
+  --primar: #1c5d86;
+  --primar-myk: #dcebf5;
+  --energi: #d9731a;
+  --energi-myk: #fbe9d8;
+  --god: #1f7a4d;
+  --feil: #b3261e;
+  --gull: #b8860b;
+  --solv: #7b8794;
+  --bronse: #a0612f;
+  --skygge: 0 1px 2px rgb(22 34 45 / .06), 0 4px 14px rgb(22 34 45 / .06);
+  --font-tittel: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --font-tekst: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0f161c; --flate: #18222b; --flate2: #1e2a34; --tekst: #e6edf3; --dempet: #9aabb9; --linje: #2a3845;
+    --primar: #6fb3e0; --primar-myk: #1d3446; --energi: #f0a04f; --energi-myk: #3a2a1a; --god: #5cc28d; --feil: #ff8a80;
+    --gull: #e0b43c; --solv: #a9b4c0; --bronse: #d08b55; --skygge: none; color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0f161c; --flate: #18222b; --flate2: #1e2a34; --tekst: #e6edf3; --dempet: #9aabb9; --linje: #2a3845;
+  --primar: #6fb3e0; --primar-myk: #1d3446; --energi: #f0a04f; --energi-myk: #3a2a1a; --god: #5cc28d; --feil: #ff8a80;
+  --gull: #e0b43c; --solv: #a9b4c0; --bronse: #d08b55; --skygge: none; color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { background: var(--bg); }
+body { color: var(--tekst); font: 15px/1.45 var(--font-tekst); -webkit-font-smoothing: antialiased; }
+h1, h2, h3 { font-family: var(--font-tittel); margin: 0; text-wrap: balance; letter-spacing: -.01em; }
+h1 { font-size: 1.45rem; }
+h2 { font-size: 1.1rem; }
+h3 { font-size: .95rem; }
+button, input, select { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--primar); outline-offset: 2px; }
+.tall { font-variant-numeric: tabular-nums; }
+.dempet { color: var(--dempet); }
+.liten { font-size: .82rem; }
+.etikett { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--dempet); }
+
+.app { max-width: 520px; margin: 0 auto; min-height: 100vh; display: flex; flex-direction: column;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 calc(84px + env(safe-area-inset-bottom, 0px)); }
+
+.demobanner { margin-top: 12px; display: flex; gap: 10px; align-items: center; justify-content: space-between;
+  background: var(--energi-myk); color: var(--tekst); border-radius: 10px; padding: 8px 12px; font-size: .8rem; }
+.demobanner b { color: var(--energi); }
+.demobanner button { background: none; border: 0; color: var(--energi); font-weight: 600; padding: 4px; white-space: nowrap; }
+
+header.topp { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; padding-block: 18px 6px; }
+.merkevare { white-space: nowrap; display: flex; align-items: center; gap: 8px; font-family: var(--font-tittel); font-weight: 700; font-size: .9rem; color: var(--primar); }
+.merkevare svg { width: 22px; height: 22px; }
+.aksjonchip { font-size: .78rem; background: var(--primar-myk); color: var(--primar); border-radius: 999px; padding: 4px 10px; font-weight: 600; white-space: nowrap; }
+
+main { display: flex; flex-direction: column; gap: 14px; padding-top: 6px; }
+.kort { background: var(--flate); border-radius: 16px; padding: 16px; box-shadow: var(--skygge); border: 1px solid var(--linje); min-width: 0; }
+.kort-tittel { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin-bottom: 10px; }
+
+/* Dagens poeng */
+.dagen { display: grid; grid-template-columns: 116px 1fr; gap: 16px; align-items: center; }
+.ring { position: relative; width: 116px; height: 116px; }
+.ring svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring .midt { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; }
+.ring .midt b { font-family: var(--font-tittel); font-size: 2.3rem; line-height: 1; }
+.ring .midt span { font-size: .75rem; color: var(--dempet); }
+.poenglinjer { display: flex; flex-direction: column; gap: 6px; font-size: .88rem; min-width: 0; }
+.poenglinje { display: flex; justify-content: space-between; gap: 8px; }
+.poenglinje .p { font-weight: 700; }
+.poenglinje.av { color: var(--dempet); }
+.hint { margin-top: 12px; background: var(--flate2); border-radius: 10px; padding: 8px 12px; font-size: .84rem; }
+
+/* Ukestripe */
+.uke { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; align-items: end; }
+.ukedag { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: .72rem; color: var(--dempet); }
+.stolpe { width: 100%; max-width: 34px; height: 64px; border-radius: 8px; background: var(--flate2); display: flex; align-items: flex-end; overflow: hidden; }
+.stolpe i { display: block; width: 100%; background: var(--primar); border-radius: 8px 8px 0 0; }
+.stolpe.bonus i { background: linear-gradient(to top, var(--primar) 60%, var(--energi) 60%); }
+.ukedag b { color: var(--tekst); font-size: .8rem; }
+.ukedag.idag span { color: var(--primar); font-weight: 700; }
+.ukedag.fremtid .stolpe { opacity: .45; }
+
+.nokkeltall { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.nokkeltall div { background: var(--flate2); border-radius: 12px; padding: 10px; text-align: center; }
+.nokkeltall b { display: block; font-family: var(--font-tittel); font-size: 1.3rem; }
+.nokkeltall span { font-size: .72rem; color: var(--dempet); }
+
+/* Øktliste */
+.okter { display: flex; flex-direction: column; }
+.okt { display: grid; grid-template-columns: 36px 1fr auto; gap: 10px; align-items: center; padding: 10px 0; border-top: 1px solid var(--linje); background: none; border-left: 0; border-right: 0; border-bottom: 0; text-align: left; width: 100%; }
+.okt:first-child { border-top: 0; }
+.okt-ikon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-family: var(--font-tittel); font-weight: 700; font-size: .78rem; }
+.okt-navn { font-weight: 600; }
+.okt-meta { font-size: .8rem; color: var(--dempet); }
+.merkelapp { display: inline-block; font-size: .68rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-left: 4px; vertical-align: 1px; }
+.ml-rv { background: var(--primar-myk); color: var(--primar); }
+.ml-sm { background: var(--energi-myk); color: var(--energi); }
+.ml-strava { background: var(--flate2); color: var(--dempet); }
+.okt-hoyre { text-align: right; font-size: .8rem; color: var(--dempet); }
+.okt-hoyre b { display: block; color: var(--tekst); font-size: .9rem; }
+
+/* Skjema */
+form { display: flex; flex-direction: column; gap: 14px; }
+.felt { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.felt label, .felt legend { font-weight: 600; font-size: .88rem; }
+.rad2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+input[type="number"], input[type="time"], select { width: 100%; padding: 11px 12px; border: 1px solid var(--linje); border-radius: 10px; background: var(--flate); font-size: 1rem; }
+.typevalg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border: 0; padding: 0; margin: 0; }
+.typevalg legend { margin-bottom: 6px; }
+.typevalg label { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 1px solid var(--linje); border-radius: 12px; font-size: .8rem; text-align: center; cursor: pointer; background: var(--flate); }
+.typevalg input { position: absolute; opacity: 0; pointer-events: none; }
+.typevalg label:has(input:checked) { border-color: var(--primar); background: var(--primar-myk); color: var(--primar); font-weight: 600; }
+.typevalg label:has(input:focus-visible) { outline: 2px solid var(--primar); }
+.datovalg { display: flex; gap: 6px; flex-wrap: wrap; }
+.datovalg label { padding: 8px 12px; border: 1px solid var(--linje); border-radius: 999px; font-size: .84rem; cursor: pointer; }
+.datovalg input { position: absolute; opacity: 0; pointer-events: none; }
+.datovalg label:has(input:checked) { border-color: var(--primar); background: var(--primar); color: var(--flate); font-weight: 600; }
+.bryter { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px; border: 1px solid var(--linje); border-radius: 12px; cursor: pointer; }
+.bryter small { display: block; color: var(--dempet); font-size: .78rem; font-weight: 400; }
+.bryter input { appearance: none; width: 44px; height: 26px; border-radius: 999px; background: var(--linje); position: relative; flex: none; transition: background .15s; cursor: pointer; margin: 0; }
+.bryter input::after { content: ""; position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 50%; background: var(--flate); transition: transform .15s; box-shadow: 0 1px 2px rgb(0 0 0 / .2); }
+.bryter input:checked { background: var(--primar); }
+.bryter input:checked::after { transform: translateX(18px); }
+.forhand { background: var(--flate2); border-radius: 12px; padding: 12px; font-size: .88rem; }
+.forhand b { font-family: var(--font-tittel); font-size: 1.05rem; }
+.knapp { width: 100%; padding: 13px; border: 0; border-radius: 12px; background: var(--primar); color: var(--flate); font-weight: 700; font-size: 1rem; }
+.knapp.sek { background: transparent; color: var(--primar); border: 1px solid var(--primar); }
+.knapp.fare { background: transparent; color: var(--feil); border: 1px solid var(--feil); }
+.knapper { display: flex; flex-direction: column; gap: 8px; }
+.feilmelding { color: var(--feil); font-size: .85rem; }
+
+/* Lister */
+.chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
+.chips::-webkit-scrollbar { display: none; }
+.chip { flex: none; padding: 7px 12px; border-radius: 999px; border: 1px solid var(--linje); background: var(--flate); font-size: .82rem; white-space: nowrap; }
+.chip[aria-pressed="true"] { background: var(--tekst); color: var(--bg); border-color: var(--tekst); font-weight: 600; }
+.segment { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--flate2); border-radius: 10px; padding: 3px; gap: 3px; }
+.segment button { border: 0; background: none; padding: 7px 6px; border-radius: 8px; font-size: .82rem; color: var(--dempet); }
+.segment button[aria-pressed="true"] { background: var(--flate); color: var(--tekst); font-weight: 600; box-shadow: var(--skygge); }
+.filtre { display: flex; flex-direction: column; gap: 10px; }
+.rangering { list-style: none; margin: 0; padding: 0; }
+.rangering li { display: grid; grid-template-columns: 30px 1fr auto; gap: 10px; align-items: center; padding: 9px 0; border-top: 1px solid var(--linje); }
+.rangering li:first-child { border-top: 0; }
+.rangering li.meg { background: var(--primar-myk); margin-inline: -16px; padding-inline: 16px; border-radius: 8px; }
+.plass { font-family: var(--font-tittel); font-weight: 700; text-align: center; color: var(--dempet); }
+.plass.p1 { color: var(--gull); } .plass.p2 { color: var(--solv); } .plass.p3 { color: var(--bronse); }
+.rangering .navn { font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rangering .under { font-size: .76rem; color: var(--dempet); font-weight: 400; }
+.verdi { font-family: var(--font-tittel); font-weight: 700; text-align: right; }
+.verdi small { font-family: var(--font-tekst); font-weight: 400; font-size: .72rem; color: var(--dempet); display: block; }
+.ekstern { font-size: .66rem; font-weight: 600; color: var(--energi); background: var(--energi-myk); border-radius: 4px; padding: 0 5px; margin-left: 4px; vertical-align: 1px; }
+
+/* Lag */
+.lagstolpe { height: 6px; border-radius: 3px; background: var(--flate2); overflow: hidden; margin-top: 5px; }
+.lagstolpe i { display: block; height: 100%; background: var(--primar); border-radius: 3px; }
+.mittlag li { grid-template-columns: 1fr auto; }
+
+/* Merker */
+.merker { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.merke { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; font-size: .74rem; }
+.medalje { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; font-family: var(--font-tittel); font-weight: 700; font-size: .8rem; border: 3px solid var(--linje); color: var(--dempet); background: var(--flate2); }
+.medalje.gull { border-color: var(--gull); color: var(--gull); }
+.medalje.solv { border-color: var(--solv); color: var(--solv); }
+.merke b { font-size: .78rem; }
+
+.profilhode { display: flex; gap: 14px; align-items: center; }
+.avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--primar); color: var(--flate); display: grid; place-items: center; font-family: var(--font-tittel); font-weight: 700; font-size: 1.3rem; flex: none; }
+.strava { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+
+/* Fanelinje */
+nav.faner { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--flate); border-top: 1px solid var(--linje);
+  padding-left: max(8px, env(safe-area-inset-left, 0px)); padding-right: max(8px, env(safe-area-inset-right, 0px)); padding-bottom: env(safe-area-inset-bottom, 0px); }
+nav.faner .indre { max-width: 520px; margin: 0 auto; display: grid; grid-template-columns: repeat(5, 1fr); }
+nav.faner button { background: none; border: 0; padding: 8px 2px 10px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: .7rem; color: var(--dempet); }
+nav.faner button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+nav.faner button[aria-current="page"] { color: var(--primar); font-weight: 600; }
+nav.faner .pluss { width: 46px; height: 46px; border-radius: 14px; background: var(--primar); color: var(--flate); display: grid; place-items: center; margin-top: -14px; box-shadow: 0 4px 12px rgb(28 93 134 / .35); }
+nav.faner .pluss svg { stroke: currentColor; }
+
+.toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--tekst); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: .88rem; font-weight: 600; z-index: 30; max-width: calc(100% - 32px); text-align: center; }
+.bekreft { display: flex; flex-direction: column; gap: 8px; background: var(--flate2); border-radius: 12px; padding: 12px; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+@media (max-width: 360px) { .dagen { grid-template-columns: 1fr; justify-items: center; } .typevalg { grid-template-columns: repeat(2, 1fr); } }
+</style>
+
+</head>
+<body>
+<div class="app">
+  <div class="demobanner" role="note">
+    <span><b>Demo med testdata.</b> Øktene du registrerer lagres bare i denne nettleseren.</span>
+    <button type="button" id="nullstill">Nullstill</button>
+  </div>
+  <header class="topp">
+    <div>
+      <div class="merkevare">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20 L10 8 L14 14 L17 10 L21 20 Z" fill="currentColor" opacity=".9"/><circle cx="17" cy="5" r="2" fill="currentColor"/></svg>
+        Takstgruppen Aktiv
+      </div>
+      <h1 id="sidetittel">Hjem</h1>
+    </div>
+    <span class="aksjonchip" id="aksjonchip"></span>
+  </header>
+  <main id="innhold" aria-live="polite"></main>
+</div>
+
+<nav class="faner" aria-label="Hovedmeny">
+  <div class="indre">
+    <button type="button" data-side="hjem"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Hjem</button>
+    <button type="button" data-side="lag"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 1.8 6 5"/></svg>Lag</button>
+    <button type="button" data-side="registrer" aria-label="Registrer økt"><span class="pluss"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Registrer</button>
+    <button type="button" data-side="lister"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>Lister</button>
+    <button type="button" data-side="profil"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>Profil</button>
+  </div>
+</nav>
+
+<script>
+"use strict";
+// ======================================================================
+// Regler (samme som aksjoner.regler i databasen)
+// ======================================================================
+const REGLER = {
+  min_okt_min: 10,
+  tidstrapp: [[30, 1], [60, 2], [90, 3]],
+  maks_basis: 3,
+  bonus: { aktiv_reisevei: 1, sammen: 1 },
+  maks_dag: 5,
+  lag: { min: 3, maks: 6, min_deler: 3 },
+  frist_dager: 3,
+};
+
+const TYPER = [
+  { kode: "gatur", navn: "Gåtur", kort: "Gå", gruppe: "utholdenhet", km: "fots", fart: 5 },
+  { kode: "lop", navn: "Løp", kort: "Løp", gruppe: "utholdenhet", km: "fots", fart: 10 },
+  { kode: "sykkel", navn: "Sykkel", kort: "Syk", gruppe: "utholdenhet", km: "sykkel", fart: 20 },
+  { kode: "elsykkel", navn: "El-sykkel", kort: "El", gruppe: "utholdenhet", km: "sykkel", fart: 22 },
+  { kode: "ski", navn: "Ski", kort: "Ski", gruppe: "utholdenhet", km: "ski", fart: 11 },
+  { kode: "svomming", navn: "Svømming", kort: "Svø", gruppe: "utholdenhet", km: null, fart: 2.5 },
+  { kode: "styrke", navn: "Styrke", kort: "Str", gruppe: "styrke", km: null },
+  { kode: "yoga", navn: "Yoga/tøying", kort: "Yog", gruppe: "bevegelighet", km: null },
+  { kode: "ballspill", navn: "Ballspill", kort: "Bal", gruppe: "lagidrett", km: null },
+  { kode: "dans", navn: "Dans", kort: "Dan", gruppe: "bevegelighet", km: null },
+  { kode: "padling", navn: "Padling", kort: "Pad", gruppe: "friluft", km: null, fart: 6 },
+  { kode: "golf", navn: "Golf", kort: "Gol", gruppe: "friluft", km: null, fart: 4 },
+  { kode: "fjelltur", navn: "Fjelltur", kort: "Fje", gruppe: "friluft", km: "fots", fart: 4 },
+  { kode: "annet", navn: "Annet", kort: "Ann", gruppe: "friluft", km: null },
+];
+const TYPE = Object.fromEntries(TYPER.map(t => [t.kode, t]));
+const GRUPPEFARGE = { utholdenhet: "var(--primar)", styrke: "var(--energi)", bevegelighet: "var(--god)", lagidrett: "var(--bronse)", friluft: "var(--solv)" };
+
+// ======================================================================
+// Datoer (lokal tid, regnes som norsk tid i demoen)
+// ======================================================================
+const pad = n => String(n).padStart(2, "0");
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const fraIso = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d, 12); };
+const leggTil = (s, n) => { const d = fraIso(s); d.setDate(d.getDate() + n); return iso(d); };
+const dagerMellom = (a, b) => Math.round((fraIso(b) - fraIso(a)) / 864e5);
+const IDAG = iso(new Date());
+const MANDAG = leggTil(IDAG, -((fraIso(IDAG).getDay() + 6) % 7));
+const UKEDAG = ["Man", "Tir", "Ons", "Tor", "Fre", "Lør", "Søn"];
+const MND = ["jan.", "feb.", "mar.", "apr.", "mai", "jun.", "jul.", "aug.", "sep.", "okt.", "nov.", "des."];
+const pentDato = s => { const d = fraIso(s); const n = dagerMellom(s, IDAG);
+  if (n === 0) return "I dag"; if (n === 1) return "I går";
+  return `${["søn.", "man.", "tir.", "ons.", "tor.", "fre.", "lør."][d.getDay()]} ${d.getDate()}. ${MND[d.getMonth()]}`; };
+
+// Demoaksjonen går nå: startet en mandag for to og en halv uke siden, varer i 6 uker.
+const AKSJON = (() => { const start = leggTil(MANDAG, -14); return { navn: "Demoaksjonen", start, slutt: leggTil(start, 41) }; })();
+const iAksjon = d => d >= AKSJON.start && d <= AKSJON.slutt;
+const DATA_FRA = leggTil(IDAG, -90);
+
+// ======================================================================
+// Testdata (fiktive personer)
+// ======================================================================
+function prng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+  t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+const LAG = [
+  { id: 1, navn: "Takst & Tempo" },
+  { id: 2, navn: "Bakkemonstrene" },
+  { id: 3, navn: "Ute i all slags vær" },
+  { id: 4, navn: "Trappetrollene" },
+];
+// [navn, kjønn, type, firma, lag, aktivitetsnivå, favoritter]
+const PERSONER_RÅ = [
+  ["Ingrid Haugen", "kvinne", "ansatt", "Takstgruppen", 1, .85, ["lop", "styrke", "gatur"]],
+  ["Erik Solberg", "mann", "ansatt", "Takstgruppen", 1, .6, ["sykkel", "gatur"]],
+  ["Marte Lie", "kvinne", "ekstern", "Byggsakkyndig AS", 1, .7, ["yoga", "gatur", "styrke"]],
+  ["Lars Berg", "mann", "ansatt", "Takstgruppen", 2, .9, ["sykkel", "lop", "ski"]],
+  ["Silje Moen", "kvinne", "ansatt", "Takstgruppen", 2, .75, ["lop", "fjelltur", "yoga"]],
+  ["Anders Dahl", "mann", "ekstern", "Norsk Skadeteknikk", 2, .55, ["ballspill", "styrke"]],
+  ["Hanne Bakke", "kvinne", "ansatt", "Takstgruppen", 2, .8, ["gatur", "elsykkel", "dans"]],
+  ["Ole Nilsen", "mann", "ansatt", "Takstgruppen", 3, .65, ["fjelltur", "gatur", "ski"]],
+  ["Kari Strand", "kvinne", "ansatt", "Takstgruppen", 3, .7, ["svomming", "yoga"]],
+  ["Per Holm", "mann", "ekstern", "Vest Takst", 3, .5, ["sykkel", "padling"]],
+  ["Nina Aas", "kvinne", "ansatt", "Takstgruppen", 3, .9, ["lop", "styrke", "ski"]],
+  ["Tor Vik", "mann", "ansatt", "Takstgruppen", 3, .45, ["gatur", "annet"]],
+  ["Ida Lunde", "kvinne", "ansatt", "Takstgruppen", 4, .8, ["styrke", "lop"]],
+  ["Jonas Eide", "mann", "ansatt", "Takstgruppen", 4, .7, ["elsykkel", "gatur", "ballspill"]],
+  ["Camilla Ruud", "kvinne", "ekstern", "Takst Øst", 4, .6, ["dans", "yoga", "gatur"]],
+];
+
+const MEG = "meg";
+const STANDARD_LAGRET = { egne: [], profil: { navn: "Orion", kjonn: null, skjult: false }, nesteId: 1 };
+let lagret = lesLagret();
+
+function lesLagret() {
+  try { const r = localStorage.getItem("ta-demo-v1"); if (r) return Object.assign(structuredClone(STANDARD_LAGRET), JSON.parse(r)); } catch (e) {}
+  return structuredClone(STANDARD_LAGRET);
+}
+function skrivLagret() { try { localStorage.setItem("ta-demo-v1", JSON.stringify(lagret)); } catch (e) {} }
+
+function byggPersoner() {
+  const liste = PERSONER_RÅ.map((p, i) => ({ id: "p" + i, nr: 102 + i, navn: p[0], kjonn: p[1], type: p[2], firma: p[3], lag: p[4], niva: p[5], fav: p[6], skjult: false }));
+  liste.unshift({ id: MEG, nr: 101, navn: lagret.profil.navn, kjonn: lagret.profil.kjonn, type: "ansatt", firma: "Takstgruppen", lag: 1, skjult: lagret.profil.skjult });
+  return liste;
+}
+
+function byggTestokter(personer) {
+  const okter = [];
+  let id = 100000;
+  for (const p of personer) {
+    if (p.id === MEG) continue;
+    const r = prng(p.nr * 7919);
+    for (let n = 90; n >= 0; n--) {
+      const dato = leggTil(IDAG, -n);
+      const helg = fraIso(dato).getDay() % 6 === 0;
+      if (n === 0 && r() < .5) continue; // ikke alle har trent ennå i dag
+      if (r() > p.niva * (helg ? .85 : 1)) continue;
+      const antall = r() < .25 ? 2 : 1;
+      for (let k = 0; k < antall; k++) {
+        let type = p.fav[Math.floor(r() * p.fav.length)];
+        if (r() < .08) type = TYPER[Math.floor(r() * TYPER.length)].kode;
+        const reisebar = ["gatur", "sykkel", "elsykkel", "lop"].includes(type) && !helg;
+        const rv = reisebar && r() < .6;
+        let min = rv ? 15 + Math.floor(r() * 35) : 20 + Math.floor(r() * (type === "ski" || type === "fjelltur" ? 120 : 60));
+        const t = TYPE[type];
+        const km = t.fart ? Math.round(min / 60 * t.fart * (0.8 + r() * .4) * 10) / 10 : null;
+        okter.push({ id: id++, pid: p.id, type, dato, start: rv ? (k ? "16:" : "07:") + pad(Math.floor(r() * 60)) : pad(17 + Math.floor(r() * 3)) + ":00",
+          min, km, rv, sm: r() < .2, kilde: r() < .6 ? "strava" : "manuell" });
+      }
+    }
+  }
+  return okter;
+}
+
+// Mine eksempeløkter de siste dagene, så Hjem-siden ikke er tom første gang.
+function standardEgneOkter() {
+  const e = [];
+  const leggTilOkt = (n, type, start, min, km, rv, sm, kilde) => e.push({ id: lagret.nesteId++, pid: MEG, type, dato: leggTil(IDAG, -n), start, min, km, rv, sm, kilde });
+  for (let n = dagerMellom(AKSJON.start, IDAG); n >= 1; n--) {
+    const helg = fraIso(leggTil(IDAG, -n)).getDay() % 6 === 0;
+    if (n % 5 === 3) continue;
+    if (!helg) leggTilOkt(n, "sykkel", "07:40", 24 + (n * 7) % 15, 8.4, true, n % 4 === 0, "strava");
+    if (n % 3 === 0) leggTilOkt(n, helg ? "fjelltur" : "styrke", helg ? "11:00" : "18:30", 40 + (n * 11) % 50, helg ? 6.2 : null, false, n % 2 === 0, "manuell");
+    else if (n % 2 === 0) leggTilOkt(n, "gatur", "12:10", 20, 1.8, false, true, "manuell");
+  }
+  leggTilOkt(0, "sykkel", "07:45", 26, 8.4, true, false, "strava");
+  return e;
+}
+if (!lagret.egne.length && !lagret.initiert) { lagret.egne = standardEgneOkter(); lagret.initiert = true; skrivLagret(); }
+
+let PERSONER = byggPersoner();
+const TESTOKTER = byggTestokter(PERSONER);
+const alleOkter = () => TESTOKTER.concat(lagret.egne);
+const person = id => PERSONER.find(p => p.id === id);
+
+// ======================================================================
+// Poengmotor (speiler visningene dagspoeng, lagresultat og toppliste)
+// ======================================================================
+function dagspoeng(okter) {
+  const dager = new Map();
+  for (const o of okter) {
+    if (!iAksjon(o.dato) || o.min < REGLER.min_okt_min) continue;
+    const k = o.pid + "|" + o.dato;
+    const d = dager.get(k) || { pid: o.pid, dato: o.dato, min: 0, rv: false, sm: false };
+    d.min += o.min; d.rv ||= o.rv; d.sm ||= o.sm;
+    dager.set(k, d);
+  }
+  for (const d of dager.values()) beregnDag(d);
+  return dager;
+}
+function beregnDag(d) {
+  d.basis = Math.min(REGLER.maks_basis, Math.max(0, ...REGLER.tidstrapp.filter(([m]) => d.min >= m).map(([, p]) => p)));
+  d.bonus = (d.rv ? REGLER.bonus.aktiv_reisevei : 0) + (d.sm ? REGLER.bonus.sammen : 0);
+  d.poeng = Math.min(d.basis + d.bonus, REGLER.maks_dag);
+  return d;
+}
+
+function aksjonsresultat() {
+  const dp = dagspoeng(alleOkter());
+  const res = new Map(PERSONER.map(p => [p.id, { p, poeng: 0, min: 0, dager: 0 }]));
+  for (const d of dp.values()) { const r = res.get(d.pid); r.poeng += d.poeng; r.min += d.min; if (d.poeng > 0) r.dager++; }
+  return [...res.values()].sort((a, b) => b.poeng - a.poeng || b.min - a.min);
+}
+
+function lagresultat() {
+  const res = aksjonsresultat();
+  return LAG.map(l => {
+    const m = res.filter(r => r.p.lag === l.id);
+    const sum = m.reduce((s, r) => s + r.poeng, 0);
+    const min = m.reduce((s, r) => s + r.min, 0);
+    return { ...l, medlemmer: m, sum, min, snitt: sum / Math.max(m.length, REGLER.lag.min_deler) };
+  }).sort((a, b) => b.snitt - a.snitt || b.min - a.min);
+}
+
+function toppliste(fra, til) {
+  const okter = alleOkter().filter(o => o.dato >= fra && o.dato <= til && o.min >= 10);
+  const dp = dagspoeng(okter);
+  return PERSONER.map(p => {
+    const mine = okter.filter(o => o.pid === p.id);
+    const perDag = {}; const perType = {};
+    for (const o of mine) { perDag[o.dato] = (perDag[o.dato] || 0) + o.min; perType[o.type] = (perType[o.type] || 0) + o.min; }
+    const aktive = Object.keys(perDag).filter(d => perDag[d] >= 30).sort();
+    let rekke = 0, lop = 0, forrige = null;
+    for (const d of aktive) { lop = forrige && dagerMellom(forrige, d) === 1 ? lop + 1 : 1; rekke = Math.max(rekke, lop); forrige = d; }
+    const km = kat => mine.filter(o => TYPE[o.type].km === kat).reduce((s, o) => s + (o.km || 0), 0);
+    let poeng = 0; for (const d of dp.values()) if (d.pid === p.id) poeng += d.poeng;
+    return { p, min: mine.reduce((s, o) => s + o.min, 0), aktiveDager: aktive.length, kmFots: km("fots"), kmSykkel: km("sykkel"), kmSki: km("ski"),
+      variasjon: Object.values(perType).filter(m => m >= 120).length, rekke, reiseveier: mine.filter(o => o.rv).length, poeng };
+  });
+}
+
+function ukemerker(pid) {
+  const uke = alleOkter().filter(o => o.pid === pid && o.dato >= MANDAG && o.dato <= leggTil(MANDAG, 6) && o.min >= 10);
+  const dp = dagspoeng(uke);
+  const dagerMedPoeng = [...dp.values()].filter(d => d.poeng > 0).length;
+  const def = [
+    { navn: "På farten", ant: uke.filter(o => o.rv).length, solv: 3, gull: 5, enhet: "reiseveier" },
+    { navn: "I godt selskap", ant: uke.filter(o => o.sm).length, solv: 2, gull: 4, enhet: "«Sammen»-økter" },
+    { navn: "Sterk uke", ant: uke.filter(o => TYPE[o.type].gruppe === "styrke").length, solv: 2, gull: 3, enhet: "styrkeøkter" },
+    { navn: "Allsidig", ant: new Set(uke.map(o => o.type)).size, solv: 3, gull: 5, enhet: "typer" },
+    { navn: "Full uke", ant: dagerMedPoeng, solv: 5, gull: 7, enhet: "dager med poeng" },
+  ];
+  return def.map(m => ({ ...m, niva: m.ant >= m.gull ? "gull" : m.ant >= m.solv ? "solv" : null }));
+}
+
+// ======================================================================
+// Visning
+// ======================================================================
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const tid = min => min >= 60 ? `${Math.floor(min / 60)} t ${pad(min % 60)} m` : `${min} min`;
+const timer = min => (min / 60).toLocaleString("nb-NO", { maximumFractionDigits: 1 }) + " t";
+const kmTekst = km => km.toLocaleString("nb-NO", { maximumFractionDigits: 1 }) + " km";
+const initialer = navn => navn.split(/\s+/).map(s => s[0]).slice(0, 2).join("").toUpperCase();
+const innenforFrist = dato => dagerMellom(dato, IDAG) >= 0 && dagerMellom(dato, IDAG) <= REGLER.frist_dager;
+
+let side = "hjem";
+let redigerId = null;
+let listeValg = { kategori: "min", periode: "aksjon", kjonn: "alle" };
+let bekreftSlett = false;
+
+const SIDETITLER = { hjem: "Hjem", registrer: "Registrer økt", lag: "Lag", lister: "Lister", profil: "Profil" };
+
+function visSide(ny, opts = {}) {
+  side = ny;
+  if (ny !== "registrer") redigerId = null;
+  if (opts.rediger) redigerId = opts.rediger;
+  bekreftSlett = false;
+  $("#sidetittel").textContent = redigerId ? "Endre økt" : SIDETITLER[ny];
+  document.querySelectorAll("nav.faner button").forEach(b => b.toggleAttribute("aria-current", b.dataset.side === ny) || b.dataset.side === ny && b.setAttribute("aria-current", "page"));
+  document.querySelectorAll("nav.faner button").forEach(b => b.dataset.side === ny ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  ({ hjem: visHjem, registrer: visRegistrer, lag: visLag, lister: visLister, profil: visProfil })[ny]();
+  window.scrollTo(0, 0);
+  try { localStorage.setItem("ta-demo-side", ny); } catch (e) {}
+}
+
+function aksjonsdag() { return dagerMellom(AKSJON.start, IDAG) + 1; }
+
+function visHjem() {
+  const dp = dagspoeng(lagret.egne);
+  const idag = dp.get(MEG + "|" + IDAG) || beregnDag({ min: 0, rv: false, sm: false });
+  const res = aksjonsresultat();
+  const minPlass = res.findIndex(r => r.p.id === MEG) + 1;
+  const meg = res.find(r => r.p.id === MEG);
+  const lag = lagresultat();
+  const lagPlass = lag.findIndex(l => l.id === 1) + 1;
+
+  const omkrets = 2 * Math.PI * 50;
+  const andel = idag.poeng / REGLER.maks_dag;
+  const neste = REGLER.tidstrapp.find(([m]) => idag.min < m);
+  let hint;
+  if (idag.basis >= REGLER.maks_basis && idag.bonus >= 2) hint = "Full pott i dag. Godt jobbet!";
+  else if (neste) hint = `<b>${neste[0] - idag.min} min</b> til neste poeng i dag.`;
+  else hint = "Maks tidspoeng nådd. Bonus gir resten.";
+  if (!idag.sm && idag.poeng < REGLER.maks_dag) hint += " Tren sammen med noen for +1.";
+
+  const ukeHtml = UKEDAG.map((navn, i) => {
+    const dato = leggTil(MANDAG, i);
+    const d = dp.get(MEG + "|" + dato);
+    const p = d ? d.poeng : 0;
+    const cls = ["ukedag", dato === IDAG ? "idag" : "", dato > IDAG ? "fremtid" : ""].join(" ");
+    return `<div class="${cls}"><b class="tall">${dato > IDAG ? "" : p}</b><div class="stolpe ${d && d.bonus ? "bonus" : ""}"><i style="height:${p / 5 * 100}%"></i></div><span>${navn}</span></div>`;
+  }).join("");
+
+  const mine = lagret.egne.slice().sort((a, b) => (b.dato + b.start).localeCompare(a.dato + a.start)).slice(0, 8);
+
+  $("#innhold").innerHTML = `
+    <section class="kort" aria-labelledby="t-idag">
+      <div class="kort-tittel"><h2 id="t-idag">Dagens poeng</h2><span class="dempet liten">${esc(pentDato(IDAG))}</span></div>
+      <div class="dagen">
+        <div class="ring" role="img" aria-label="${idag.poeng} av ${REGLER.maks_dag} poeng i dag">
+          <svg viewBox="0 0 116 116"><circle cx="58" cy="58" r="50" fill="none" stroke="var(--flate2)" stroke-width="12"/>
+          <circle cx="58" cy="58" r="50" fill="none" stroke="var(--primar)" stroke-width="12" stroke-linecap="round" stroke-dasharray="${omkrets}" stroke-dashoffset="${omkrets * (1 - andel)}"/></svg>
+          <div class="midt"><b class="tall">${idag.poeng}</b><span>av ${REGLER.maks_dag}</span></div>
+        </div>
+        <div class="poenglinjer">
+          <div class="poenglinje ${idag.basis ? "" : "av"}"><span>Aktiv tid · ${tid(idag.min)}</span><span class="p tall">${idag.basis}</span></div>
+          <div class="poenglinje ${idag.rv ? "" : "av"}"><span>Aktiv reisevei</span><span class="p tall">${idag.rv ? "+1" : "0"}</span></div>
+          <div class="poenglinje ${idag.sm ? "" : "av"}"><span>Sammen</span><span class="p tall">${idag.sm ? "+1" : "0"}</span></div>
+        </div>
+      </div>
+      <div class="hint">${hint}</div>
+    </section>
+
+    <section class="kort" aria-labelledby="t-uke">
+      <div class="kort-tittel"><h2 id="t-uke">Denne uka</h2><span class="dempet liten">Oransje = bonus</span></div>
+      <div class="uke">${ukeHtml}</div>
+    </section>
+
+    <section class="nokkeltall" aria-label="Aksjonen så langt">
+      <div><b class="tall">${meg.poeng}</b><span>aksjonspoeng</span></div>
+      <div><b class="tall">${minPlass}.</b><span>plass av ${res.length}</span></div>
+      <div><b class="tall">${lagPlass}.</b><span>plass for laget</span></div>
+    </section>
+
+    <section class="kort" aria-labelledby="t-okter">
+      <div class="kort-tittel"><h2 id="t-okter">Mine siste økter</h2><span class="dempet liten">Trykk for å endre</span></div>
+      <div class="okter">${mine.length ? mine.map(oktRad).join("") : `<p class="dempet">Ingen økter ennå. Trykk + for å registrere den første.</p>`}</div>
+    </section>`;
+  document.querySelectorAll(".okt[data-id]").forEach(b => b.addEventListener("click", () => {
+    const o = lagret.egne.find(x => x.id === Number(b.dataset.id));
+    if (!innenforFrist(o.dato)) { visToast("Fristen er ute (3 dager). Be admin om å rette."); return; }
+    visSide("registrer", { rediger: o.id });
+  }));
+}
+
+function oktRad(o) {
+  const t = TYPE[o.type];
+  return `<button type="button" class="okt" data-id="${o.id}">
+    <span class="okt-ikon" style="background:color-mix(in srgb, ${GRUPPEFARGE[t.gruppe]} 16%, transparent);color:${GRUPPEFARGE[t.gruppe]}">${t.kort}</span>
+    <span style="min-width:0"><span class="okt-navn">${esc(t.navn)}</span>${o.rv ? '<span class="merkelapp ml-rv">Reisevei</span>' : ""}${o.sm ? '<span class="merkelapp ml-sm">Sammen</span>' : ""}${o.kilde === "strava" ? '<span class="merkelapp ml-strava">Strava</span>' : ""}
+      <span class="okt-meta" style="display:block">${esc(pentDato(o.dato))} kl. ${esc(o.start)}</span></span>
+    <span class="okt-hoyre tall"><b>${tid(o.min)}</b>${o.km ? kmTekst(o.km) : ""}</span>
+  </button>`;
+}
+
+function visRegistrer() {
+  const o = redigerId ? lagret.egne.find(x => x.id === redigerId) : null;
+  const naa = new Date();
+  const v = o || { type: "gatur", dato: IDAG, start: `${pad(naa.getHours())}:${pad(naa.getMinutes())}`, min: 30, km: null, rv: false, sm: false };
+  const datoer = [0, 1, 2, 3].map(n => leggTil(IDAG, -n));
+
+  $("#innhold").innerHTML = `
+    <form class="kort" id="oktskjema" novalidate>
+      <fieldset class="typevalg"><legend>Aktivitet</legend>
+        ${TYPER.map(t => `<label><input type="radio" name="type" value="${t.kode}" ${t.kode === v.type ? "checked" : ""}><span class="okt-ikon" style="width:30px;height:30px;font-size:.7rem;background:color-mix(in srgb, ${GRUPPEFARGE[t.gruppe]} 16%, transparent);color:${GRUPPEFARGE[t.gruppe]}">${t.kort}</span>${esc(t.navn)}</label>`).join("")}
+      </fieldset>
+      <fieldset class="felt" style="border:0;padding:0;margin:0"><legend>Dato</legend>
+        <div class="datovalg">${datoer.map(d => `<label><input type="radio" name="dato" value="${d}" ${d === v.dato ? "checked" : ""}>${esc(pentDato(d))}</label>`).join("")}</div>
+        <span class="dempet liten">Du kan registrere og endre økter inntil 3 dager tilbake.</span>
+      </fieldset>
+      <div class="rad2">
+        <div class="felt"><label for="f-start">Starttid</label><input id="f-start" type="time" value="${esc(v.start)}" required></div>
+        <div class="felt"><label for="f-min">Varighet (min)</label><input id="f-min" type="number" inputmode="numeric" min="10" max="1440" step="1" value="${v.min}" required></div>
+      </div>
+      <div class="felt"><label for="f-km">Distanse (km, valgfri)</label><input id="f-km" type="number" inputmode="decimal" min="0" step="0.1" value="${v.km ?? ""}" placeholder="F.eks. 5,2"></div>
+      <label class="bryter" for="f-rv"><span>Aktiv reisevei<small>Til eller fra jobb, kunde, butikk eller trening</small></span><input id="f-rv" type="checkbox" ${v.rv ? "checked" : ""}></label>
+      <label class="bryter" for="f-sm"><span>Sammen med noen<small>Kollega, partner, eller et gående møte</small></span><input id="f-sm" type="checkbox" ${v.sm ? "checked" : ""}></label>
+      <div class="forhand" id="forhand" aria-live="polite"></div>
+      <p class="feilmelding" id="feil" hidden></p>
+      <div class="knapper">
+        <button type="submit" class="knapp">${o ? "Lagre endringer" : "Lagre økt"}</button>
+        ${o ? `<button type="button" class="knapp fare" id="slett">Slett økt</button><div id="bekreftboks"></div>` : ""}
+        <button type="button" class="knapp sek" id="avbryt">Avbryt</button>
+      </div>
+      ${o && o.kilde === "strava" ? `<p class="dempet liten">Økten kom fra Strava. Endringene dine blir ikke overskrevet ved neste import.</p>` : ""}
+    </form>`;
+
+  const skjema = $("#oktskjema");
+  const les = () => ({
+    type: skjema.querySelector("input[name=type]:checked").value,
+    dato: skjema.querySelector("input[name=dato]:checked")?.value || IDAG,
+    start: $("#f-start").value || "12:00",
+    min: Math.round(Number($("#f-min").value)),
+    km: $("#f-km").value === "" ? null : Math.round(Number($("#f-km").value.replace(",", ".")) * 10) / 10,
+    rv: $("#f-rv").checked, sm: $("#f-sm").checked,
+  });
+  const oppdaterForhand = () => {
+    const ny = les();
+    const andre = lagret.egne.filter(x => x.dato === ny.dato && x.id !== redigerId);
+    const før = dagspoeng(andre).get(MEG + "|" + ny.dato);
+    const etter = dagspoeng(andre.concat([{ ...ny, pid: MEG }])).get(MEG + "|" + ny.dato);
+    const pFør = før ? før.poeng : 0, pEtter = etter ? etter.poeng : 0;
+    let tekst;
+    if (!iAksjon(ny.dato)) tekst = "Dagen er utenfor aksjonen, så økten teller bare i helårslistene.";
+    else if (!(ny.min >= REGLER.min_okt_min)) tekst = `Økter under ${REGLER.min_okt_min} minutter gir ikke poeng.`;
+    else tekst = `${esc(pentDato(ny.dato))}: <b class="tall">${pFør} → ${pEtter}</b> poeng${pEtter > pFør ? ` <span style="color:var(--god);font-weight:600">(+${pEtter - pFør})</span>` : ""}<br><span class="dempet liten">${tid(etter.min)} aktiv tid denne dagen</span>`;
+    $("#forhand").innerHTML = tekst;
+  };
+  skjema.addEventListener("input", oppdaterForhand);
+  skjema.addEventListener("change", oppdaterForhand);
+  oppdaterForhand();
+
+  skjema.addEventListener("submit", e => {
+    e.preventDefault();
+    const ny = les();
+    const feil = $("#feil");
+    if (!Number.isFinite(ny.min) || ny.min < 1 || ny.min > 1440) { feil.textContent = "Skriv inn varighet i minutter, mellom 1 og 1440."; feil.hidden = false; return; }
+    if (ny.km !== null && (!Number.isFinite(ny.km) || ny.km < 0)) { feil.textContent = "Distansen må være et tall, for eksempel 5,2."; feil.hidden = false; return; }
+    const førPoeng = (dagspoeng(lagret.egne).get(MEG + "|" + ny.dato) || { poeng: 0 }).poeng;
+    if (o) Object.assign(o, ny);
+    else lagret.egne.push({ id: lagret.nesteId++, pid: MEG, kilde: "manuell", ...ny });
+    skrivLagret();
+    const etterPoeng = (dagspoeng(lagret.egne).get(MEG + "|" + ny.dato) || { poeng: 0 }).poeng;
+    const diff = etterPoeng - førPoeng;
+    visSide("hjem");
+    visToast(o ? "Endringen er lagret" : diff > 0 ? `Økt lagret · +${diff} poeng` : "Økt lagret");
+  });
+  $("#avbryt").addEventListener("click", () => visSide("hjem"));
+  if (o) $("#slett").addEventListener("click", () => {
+    $("#bekreftboks").innerHTML = `<div class="bekreft"><span>Vil du slette økten? Dette kan ikke angres.</span><button type="button" class="knapp fare" id="jaslett">Ja, slett</button></div>`;
+    $("#jaslett").addEventListener("click", () => {
+      lagret.egne = lagret.egne.filter(x => x.id !== o.id); skrivLagret(); visSide("hjem"); visToast("Økten er slettet");
+    });
+  });
+}
+
+function visLag() {
+  const lag = lagresultat();
+  const maks = Math.max(...lag.map(l => l.snitt), 1);
+  const mitt = lag.find(l => l.id === 1);
+  $("#innhold").innerHTML = `
+    <section class="kort" aria-labelledby="t-lagliste">
+      <div class="kort-tittel"><h2 id="t-lagliste">Lagkonkurransen</h2><span class="dempet liten">Snittpoeng per deltaker</span></div>
+      <ol class="rangering">${lag.map((l, i) => `
+        <li class="${l.id === 1 ? "meg" : ""}">
+          <span class="plass p${i + 1} tall">${i + 1}</span>
+          <span style="min-width:0"><span class="navn" style="display:block">${esc(l.navn)}</span>
+            <span class="under">${l.medlemmer.length} deltakere · ${l.sum} poeng totalt</span>
+            <span class="lagstolpe" style="display:block"><i style="width:${l.snitt / maks * 100}%"></i></span></span>
+          <span class="verdi tall">${l.snitt.toLocaleString("nb-NO", { maximumFractionDigits: 1 })}<small>snitt</small></span>
+        </li>`).join("")}</ol>
+    </section>
+    <section class="kort" aria-labelledby="t-mittlag">
+      <div class="kort-tittel"><h2 id="t-mittlag">${esc(mitt.navn)}</h2><span class="dempet liten">Ditt lag</span></div>
+      <ol class="rangering mittlag">${mitt.medlemmer.slice().sort((a, b) => b.poeng - a.poeng).map(r => `
+        <li class="${r.p.id === MEG ? "meg" : ""}"><span style="min-width:0"><span class="navn" style="display:block">${esc(r.p.navn)}${r.p.type === "ekstern" ? '<span class="ekstern">Ekstern</span>' : ""}</span>
+          <span class="under">${tid(r.min)} · ${r.dager} dager med poeng</span></span>
+          <span class="verdi tall">${r.poeng}<small>poeng</small></span></li>`).join("")}</ol>
+      <p class="dempet liten" style="margin:12px 0 0">Lagpoeng = sum av poengene delt på antall deltakere, men aldri på færre enn 3. Lag har 3–6 deltakere, og du kan bytte lag den første uka.</p>
+    </section>`;
+}
+
+const KATEGORIER = [
+  { id: "poeng", navn: "Aksjonspoeng", verdi: r => r.poeng, vis: r => r.poeng, enhet: "poeng", ekstra: r => tid(r.min) },
+  { id: "min", navn: "Mest tid", verdi: r => r.min, vis: r => timer(r.min), enhet: "" },
+  { id: "dager", navn: "Aktive dager", verdi: r => r.aktiveDager, vis: r => r.aktiveDager, enhet: "dager" },
+  { id: "fots", navn: "Km til fots", verdi: r => r.kmFots, vis: r => kmTekst(r.kmFots), enhet: "" },
+  { id: "sykkel", navn: "Km sykkel", verdi: r => r.kmSykkel, vis: r => kmTekst(r.kmSykkel), enhet: "" },
+  { id: "ski", navn: "Km ski", verdi: r => r.kmSki, vis: r => kmTekst(r.kmSki), enhet: "" },
+  { id: "variasjon", navn: "Mest variert", verdi: r => r.variasjon, vis: r => r.variasjon, enhet: "typer" },
+  { id: "rekke", navn: "Lengste rekke", verdi: r => r.rekke, vis: r => r.rekke, enhet: "dager" },
+  { id: "rv", navn: "Aktive reiseveier", verdi: r => r.reiseveier, vis: r => r.reiseveier, enhet: "turer" },
+];
+const KAT_INFO = {
+  poeng: "Takstgruppen Sprekeste: flest aksjonspoeng, ved likt avgjør mest tid.",
+  min: "Hovedlisten. Avgjør årets beste kvinne og mann.",
+  dager: "Dager med minst 30 minutter aktivitet.",
+  fots: "Gåtur, løp og fjelltur.", sykkel: "Sykkel og el-sykkel.", ski: "Alle skityper.",
+  variasjon: "Antall aktivitetstyper med minst 2 timer.", rekke: "Flest dager på rad med minst 30 minutter.", rv: "Antall registrerte aktive reiseveier.",
+};
+
+function visLister() {
+  const kat = KATEGORIER.find(k => k.id === listeValg.kategori);
+  const fra = listeValg.periode === "aksjon" ? AKSJON.start : listeValg.periode === "maned" ? IDAG.slice(0, 8) + "01" : DATA_FRA;
+  let rader = toppliste(fra, IDAG).filter(r => !r.p.skjult);
+  if (listeValg.kjonn !== "alle") rader = rader.filter(r => r.p.kjonn === listeValg.kjonn);
+  rader.sort((a, b) => kat.verdi(b) - kat.verdi(a) || b.min - a.min);
+  let plass = 0, forrige = null;
+  rader.forEach((r, i) => { const v = kat.verdi(r); if (v !== forrige) plass = i + 1; r.plass = plass; forrige = v; });
+
+  $("#innhold").innerHTML = `
+    <div class="filtre">
+      <div class="chips" role="group" aria-label="Liste">${KATEGORIER.map(k => `<button type="button" class="chip" data-kat="${k.id}" aria-pressed="${k.id === kat.id}">${k.navn}</button>`).join("")}</div>
+      <div class="segment" role="group" aria-label="Periode">
+        ${[["aksjon", "Aksjonen"], ["maned", "Denne måneden"], ["aar", "I år"]].map(([id, n]) => `<button type="button" data-periode="${id}" aria-pressed="${listeValg.periode === id}">${n}</button>`).join("")}
+      </div>
+      <div class="segment" role="group" aria-label="Kjønn">
+        ${[["alle", "Alle"], ["kvinne", "Kvinner"], ["mann", "Menn"]].map(([id, n]) => `<button type="button" data-kjonn="${id}" aria-pressed="${listeValg.kjonn === id}">${n}</button>`).join("")}
+      </div>
+    </div>
+    <section class="kort" aria-labelledby="t-liste">
+      <div class="kort-tittel"><h2 id="t-liste">${kat.navn}</h2></div>
+      <p class="dempet liten" style="margin:-4px 0 8px">${KAT_INFO[kat.id]}${listeValg.periode === "aar" ? " Demoen har testdata for de siste 90 dagene." : ""}</p>
+      ${rader.length ? `<ol class="rangering">${rader.map(r => `
+        <li class="${r.p.id === MEG ? "meg" : ""}">
+          <span class="plass p${r.plass} tall">${r.plass}</span>
+          <span class="navn">${esc(r.p.navn)}${r.p.type === "ekstern" ? '<span class="ekstern">Ekstern</span>' : ""}<span class="under" style="display:block">${esc(LAG.find(l => l.id === r.p.lag).navn)}</span></span>
+          <span class="verdi tall">${kat.vis(r)}${kat.enhet ? `<small>${kat.enhet}</small>` : ""}</span>
+        </li>`).join("")}</ol>` : `<p class="dempet">Ingen i listen med dette filteret. ${listeValg.kjonn !== "alle" ? "Kjønn er valgfritt, så bare de som har fylt det ut vises." : ""}</p>`}
+    </section>`;
+  document.querySelectorAll("[data-kat]").forEach(b => b.addEventListener("click", () => { listeValg.kategori = b.dataset.kat; visLister(); }));
+  document.querySelectorAll("[data-periode]").forEach(b => b.addEventListener("click", () => { listeValg.periode = b.dataset.periode; visLister(); }));
+  document.querySelectorAll("[data-kjonn]").forEach(b => b.addEventListener("click", () => { listeValg.kjonn = b.dataset.kjonn; visLister(); }));
+  $(`[data-kat="${kat.id}"]`).scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+function visProfil() {
+  const meg = person(MEG);
+  const merker = ukemerker(MEG);
+  $("#innhold").innerHTML = `
+    <section class="kort">
+      <div class="profilhode">
+        <div class="avatar">${esc(initialer(meg.navn))}</div>
+        <div style="min-width:0"><h2>${esc(meg.navn)}</h2>
+          <div class="dempet liten">Deltakernr. <span class="tall">${meg.nr}</span> · Ansatt · ${esc(LAG.find(l => l.id === meg.lag).navn)}</div></div>
+      </div>
+    </section>
+    <section class="kort" aria-labelledby="t-merker">
+      <div class="kort-tittel"><h2 id="t-merker">Ukas merker</h2><span class="dempet liten">Til heder og ære</span></div>
+      <div class="merker">${merker.map(m => `
+        <div class="merke"><span class="medalje ${m.niva || ""}">${m.niva === "gull" ? "Gull" : m.niva === "solv" ? "Sølv" : `<span class="tall">${m.ant}/${m.solv}</span>`}</span>
+          <b>${m.navn}</b><span class="dempet"><span class="tall">${m.ant}</span> ${m.enhet}</span></div>`).join("")}</div>
+    </section>
+    <section class="kort strava">
+      <div><h3>Strava</h3><div class="dempet liten">Øktene hentes automatisk. Kart og puls lagres ikke.</div></div>
+      <button type="button" class="knapp" style="width:auto;padding:10px 14px;background:var(--energi)" id="strava">Koble til</button>
+    </section>
+    <section class="kort" aria-labelledby="t-innst">
+      <div class="kort-tittel"><h2 id="t-innst">Innstillinger</h2></div>
+      <form id="profilskjema" style="gap:10px">
+        <div class="felt"><label for="p-kjonn">Kjønn (valgfritt)</label>
+          <select id="p-kjonn"><option value="">Vil ikke oppgi</option><option value="kvinne" ${meg.kjonn === "kvinne" ? "selected" : ""}>Kvinne</option><option value="mann" ${meg.kjonn === "mann" ? "selected" : ""}>Mann</option></select>
+          <span class="dempet liten">Brukes bare til kåringen av årets beste kvinne og mann.</span></div>
+        <label class="bryter" for="p-skjult"><span>Skjul meg i listene<small>Poengene dine teller fortsatt for laget</small></span><input id="p-skjult" type="checkbox" ${meg.skjult ? "checked" : ""}></label>
+      </form>
+    </section>`;
+  $("#p-kjonn").addEventListener("change", e => { lagret.profil.kjonn = e.target.value || null; lagreProfil(); visToast("Lagret"); });
+  $("#p-skjult").addEventListener("change", e => { lagret.profil.skjult = e.target.checked; lagreProfil(); visToast(e.target.checked ? "Du er skjult i listene" : "Du vises i listene"); });
+  $("#strava").addEventListener("click", () => visToast("Strava-koblingen kommer i steg 4"));
+}
+function lagreProfil() { skrivLagret(); PERSONER = byggPersoner(); }
+
+let toastTimer;
+function visToast(tekst) {
+  document.querySelector(".toast")?.remove();
+  const t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = tekst;
+  document.body.appendChild(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 2600);
+}
+
+// Oppstart
+$("#aksjonchip").textContent = `${AKSJON.navn} · dag ${aksjonsdag()} av 42`;
+document.querySelectorAll("nav.faner button").forEach(b => b.addEventListener("click", () => visSide(b.dataset.side)));
+$("#nullstill").addEventListener("click", () => {
+  lagret = structuredClone(STANDARD_LAGRET); lagret.egne = standardEgneOkter(); lagret.initiert = true; skrivLagret();
+  PERSONER = byggPersoner(); visSide("hjem"); visToast("Demoen er nullstilt");
+});
+let startside = "hjem";
+try { const s = localStorage.getItem("ta-demo-side"); if (SIDETITLER[s] && s !== "registrer") startside = s; } catch (e) {}
+visSide(startside);
+</script>
+
+</body>
+</html>

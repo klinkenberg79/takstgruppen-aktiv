@@ -1,0 +1,50 @@
+# Takstgruppen Aktiv
+
+Aktivitetsapp for ansatte og samarbeidspartnere i Takstgruppen: vår- og høstaksjon med lag og daglige poeng, og helårslister for tid, km, aktive dager og variasjon. Strava-import og manuell registrering gir samme poeng.
+
+## Arkitektur
+
+| Del | Teknologi | Kostnad |
+|---|---|---|
+| Nettside / mobil-UI | Statiske filer på GitHub Pages (`web/`) | Gratis (offentlig repo) |
+| Innlogging | Supabase Auth, innloggingslenke på e-post | Gratis |
+| Database | Supabase Postgres med Row Level Security | Gratis (500 MB) |
+| Strava-import (steg 4) | Supabase Edge Function + webhook | Gratis |
+
+Nettleseren snakker direkte med Supabase. Alle tilgangsregler ligger i databasen (RLS), så den offentlige nøkkelen i `web/config.js` gir bare tilgang til det en innlogget deltaker skal se. Hemmeligheter (Supabase secret key, Strava client secret) ligger bare i Supabase, aldri i dette repoet.
+
+## Mapper
+
+```
+web/                     Det som publiseres på GitHub Pages
+  index.html             Appen (foreløpig demo med testdata)
+  oppsett-test.html      Test av innlogging og database
+  config.js              Supabase-adresse og offentlig nøkkel
+supabase/
+  migrations/            Databaseskjema, kjøres i rekkefølge
+  seed.sql               Firmadomene, aktivitetstyper, merker, aksjoner 2027
+docs/OPPSETT.md          Steg-for-steg oppsett av kontoene
+.github/workflows/       Automatisk publisering ved push til main
+```
+
+## Datamodell i korte trekk
+
+Bare aktivitetene lagres som rådata. Poeng, lagpoeng og lister regnes ut i databasen, så en regelendring på en aksjon (`aksjoner.regler`) slår gjennom med en gang.
+
+- `deltakere` opprettes automatisk ved første innlogging, hvis e-posten står i `tillatte_domener` eller `tillatte_eposter`.
+- `aktiviteter` er alle økter, fra Strava eller manuelt. Egne økter kan registreres og endres i 3 dager, admin kan alltid.
+- `aksjoner`, `aksjonsdeltakere`, `lag`, `lagmedlemmer` styrer aksjonene. Maks 6 per lag, lagbytte første uka.
+- `merker`, `tildelte_merker` er merker til heder og ære.
+- `strava_tokens` kan bare leses av serveren.
+- `endringslogg` logger alle endringer og slettinger av økter.
+
+Visninger og funksjoner:
+
+- `dagspoeng`: poeng per deltaker per aksjonsdag (basis etter tidstrapp + bonus, maks 5).
+- `aksjonsresultat`: Takstgruppen Sprekeste, rangert på poeng og deretter tid.
+- `lagresultat`: snittpoeng per lag, delt på minst 3.
+- `toppliste(fra, til)`: helårslister for valgfri periode (år, måned, aksjon).
+- `vurder_flagg(id, godkjent)`: admin godkjenner eller sletter en flagget økt.
+- `slett_min_konto()`: deltakeren sletter seg selv og alle data.
+
+Regelgrunnlaget står i dokumentet «Poeng- og regelmodell – Takstgruppen Aktiv».
