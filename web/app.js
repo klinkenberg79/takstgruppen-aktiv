@@ -198,7 +198,7 @@ let toastTimer;
 function visToast(tekst) {
   document.querySelector(".toast")?.remove();
   const t = document.createElement("div"); t.className = "toast"; t.setAttribute("role", "status"); t.textContent = tekst;
-  document.body.appendChild(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), 3000);
+  document.body.appendChild(t); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.remove(), Math.max(3000, tekst.length * 70));
 }
 
 // ---------------------------------------------------------------------
@@ -697,7 +697,11 @@ function stravaTilbakemelding() {
     mangler_tilgang: "Du må krysse av for at appen kan lese aktivitetene dine. Prøv igjen.",
     opptatt: "Denne Strava-kontoen er allerede koblet til en annen deltaker.",
     utlopt: "Tilkoblingen tok for lang tid. Prøv igjen.",
-  }[status] || "Noe gikk galt med Strava-tilkoblingen. Prøv igjen.";
+    ok_uten_henting: "Strava er koblet til, men øktene kunne ikke hentes ennå. Trykk «Hent nå» om litt.",
+  }[status] || {
+    token: "Strava godtok ikke app-nøklene. Admin må sjekke STRAVA_CLIENT_ID og STRAVA_CLIENT_SECRET i Supabase.",
+    lagre: "Strava svarte, men koblingen kunne ikke lagres i databasen. Si fra til admin.",
+  }[p.get("steg")] || "Noe gikk galt med Strava-tilkoblingen. Prøv igjen.";
 }
 
 async function visAdmin() {

@@ -15,7 +15,7 @@ export const WEBHOOK_URL = `${SUPABASE_URL}/functions/v1/strava-webhook`;
 export const CALLBACK_URL = `${SUPABASE_URL}/functions/v1/strava`;
 
 export function hemmelig(navn: string): string {
-  const v = Deno.env.get(navn);
+  const v = Deno.env.get(navn)?.trim();  // tåler mellomrom/linjeskift fra liming
   if (!v) throw new Error(`Mangler hemmeligheten ${navn} i Supabase (Edge Functions -> Secrets).`);
   return v;
 }
