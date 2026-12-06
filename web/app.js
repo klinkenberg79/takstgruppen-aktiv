@@ -471,6 +471,8 @@ function visLag() {
   const byttefrist = leggTil(S.aksjon.startdato, S.regler.lagbytte_dager ?? 7);
   const kanBytte = IDAG < byttefrist || S.meg?.er_admin;
   const antallI = id => [...S.lagAv.values()].filter(v => v === id).length;
+  // «Nytt lag» i lagkonkurransen: for alle som er på et lag (mens lagbytte er åpent), og alltid for admin.
+  const visNyttLag = (mitt && kanBytte) || S.meg?.er_admin;
 
   let html = "";
   if (mitt) {
@@ -494,18 +496,40 @@ function visLag() {
           <span class="lagstolpe" style="display:block"><i style="width:${l.snitt / maks * 100}%"></i></span></span>
         <span class="verdi tall">${l.snitt.toLocaleString("nb-NO", { maximumFractionDigits: 1 })}<small>snitt</small></span></li>`; }).join("")}</ol>`
       : `<p class="dempet">Ingen lag ennå. Bli den første!</p>`}
+    ${visNyttLag ? `<div class="nyttlag-boks">
+      <button type="button" class="lenkeknapp" id="visnyttlag" aria-expanded="false" aria-controls="nyttlag-ekstra">+ Nytt lag</button>
+      <form id="nyttlag-ekstra" class="nyttlag-skjema" hidden novalidate>
+        <div class="rad-knapper"><input type="text" id="lagnavn-ekstra" placeholder="Navn på laget" aria-label="Navn på det nye laget" style="flex:2 1 180px">
+        <button type="submit" class="knapp sek">Opprett lag</button></div>
+        ${S.meg?.er_admin ? `<label class="valgrad"><input type="checkbox" id="lagbli-ekstra" ${mittId ? "" : "checked"}> Bli med på laget selv</label>
+        <span class="dempet liten">Som admin kan du opprette tomme lag som andre kan bli med i.</span>`
+        : `<span class="dempet liten">Du flyttes over til det nye laget${mitt ? ` og forlater ${esc(mitt.navn)}` : ""}.</span>`}
+      </form></div>` : ""}
     <p class="dempet liten" style="margin:12px 0 0">Lagpoeng = sum av poengene delt på antall deltakere, men aldri på færre enn ${S.regler.lag?.min_deler ?? 3}. ${kanBytte ? `Lagbytte er mulig til ${esc(langDato(leggTil(byttefrist, -1)))}.` : "Fristen for lagbytte er ute."}</p></section>`;
   $("#innhold").innerHTML = html;
 
-  $("#nyttlag")?.addEventListener("submit", async e => {
-    e.preventDefault();
-    const navn = $("#lagnavn").value.trim();
+  async function opprettLag(navn, bliMed) {
     if (!navn) return visToast("Gi laget et navn.");
     const { data, error } = await sb.from("lag").insert({ aksjon_id: S.aksjon.id, navn, opprettet_av: S.uid }).select("id").single();
     if (error) return visToast(/duplicate/i.test(error.message) ? "Det finnes allerede et lag med det navnet." : norskFeil(error));
-    const r = await sb.from("lagmedlemmer").insert({ aksjon_id: S.aksjon.id, deltaker_id: S.uid, lag_id: data.id });
-    if (r.error) return visToast(norskFeil(r.error));
-    visToast(`Laget ${navn} er laget`); oppdater("lag");
+    if (bliMed) {
+      const r = mittId
+        ? await sb.from("lagmedlemmer").update({ lag_id: data.id }).eq("aksjon_id", S.aksjon.id).eq("deltaker_id", S.uid)
+        : await sb.from("lagmedlemmer").insert({ aksjon_id: S.aksjon.id, deltaker_id: S.uid, lag_id: data.id });
+      if (r.error) { visToast(norskFeil(r.error)); return oppdater("lag"); }
+    }
+    visToast(bliMed ? `Laget ${navn} er laget, og du er med` : `Laget ${navn} er laget`); oppdater("lag");
+  }
+  $("#nyttlag")?.addEventListener("submit", e => { e.preventDefault(); opprettLag($("#lagnavn").value.trim(), true); });
+  $("#visnyttlag")?.addEventListener("click", () => {
+    const f = $("#nyttlag-ekstra"); f.hidden = !f.hidden;
+    $("#visnyttlag").setAttribute("aria-expanded", String(!f.hidden));
+    if (!f.hidden) $("#lagnavn-ekstra").focus();
+  });
+  $("#nyttlag-ekstra")?.addEventListener("submit", e => {
+    e.preventDefault();
+    const bliMed = S.meg?.er_admin ? $("#lagbli-ekstra").checked : true;
+    opprettLag($("#lagnavn-ekstra").value.trim(), bliMed);
   });
   document.querySelectorAll("[data-bli]").forEach(b => b.addEventListener("click", async () => {
     const lagId = Number(b.dataset.bli);
