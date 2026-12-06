@@ -1,0 +1,10 @@
+# Innstillinger for Supabase CLI (brukes når GitHub publiserer funksjonene).
+project_id = "qnjqiwihwtthjemrsfnc"
+
+# Strava kaller disse uten Supabase-innlogging (tilbake fra Strava og
+# webhook). Funksjonene sjekker selv hvem som kaller.
+[functions.strava]
+verify_jwt = false
+
+[functions.strava-webhook]
+verify_jwt = false
