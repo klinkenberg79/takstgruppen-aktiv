@@ -40,7 +40,7 @@ const tid = min => min >= 60 ? `${Math.floor(min / 60)} t ${pad(min % 60)} m` : 
 const timer = min => (min / 60).toLocaleString("nb-NO", { maximumFractionDigits: 1 }) + " t";
 const kmTekst = km => km.toLocaleString("nb-NO", { maximumFractionDigits: 1 }) + " km";
 const initialer = navn => navn.split(/\s+/).filter(Boolean).map(s => s[0]).slice(0, 2).join("").toUpperCase();
-const GRUPPEFARGE = { utholdenhet: "var(--primar)", styrke: "var(--energi)", bevegelighet: "var(--god)", lagidrett: "var(--bronse)", friluft: "var(--solv)" };
+const GRUPPEFARGE = { utholdenhet: "var(--g-uth)", styrke: "var(--g-sty)", bevegelighet: "var(--g-bev)", lagidrett: "var(--g-lag)", friluft: "var(--g-fri)" };
 const STANDARDREGLER = { min_okt_min: 10, tidstrapp: [[30, 1], [60, 2], [90, 3]], maks_basis: 3, bonus: { aktiv_reisevei: 1, sammen: 1 }, maks_dag: 5, lag: { min: 3, maks: 6, min_deler: 3 }, lagbytte_dager: 7, frist_dager: 3 };
 
 // ---------------------------------------------------------------------
@@ -208,7 +208,7 @@ let innloggingsmodus = "inn";
 function visInnlogging(melding) {
   const ny = innloggingsmodus === "ny";
   rot.innerHTML = `<div class="app"><div class="innlogging">
-    <div class="merkevare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20 L10 8 L14 14 L17 10 L21 20 Z" fill="currentColor" opacity=".9"/><circle cx="17" cy="5" r="2" fill="currentColor"/></svg>Takstgruppen Aktiv</div>
+    <img class="logo logo-stor" src="bilder/logo-lys.webp" width="640" height="397" alt="Takstgruppen Aktiv">
     <h1>${ny ? "Lag bruker" : "Logg inn"}</h1>
     <div class="segment" role="group" aria-label="Velg">
       <button type="button" data-modus="inn" aria-pressed="${!ny}">Logg inn</button>
@@ -252,12 +252,12 @@ function byggSkall() {
     : IDAG < S.aksjon.startdato ? `${S.aksjon.navn} starter ${langDato(S.aksjon.startdato)}` : `${S.aksjon.navn} er ferdig`) : "Ingen aksjon";
   rot.innerHTML = `<div class="app">
     <header class="topp"><div>
-      <div class="merkevare"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20 L10 8 L14 14 L17 10 L21 20 Z" fill="currentColor" opacity=".9"/><circle cx="17" cy="5" r="2" fill="currentColor"/></svg>Takstgruppen Aktiv</div>
+      <img class="logo" src="bilder/logo-lys.webp" width="640" height="397" alt="Takstgruppen Aktiv">
       <h1 id="sidetittel">Hjem</h1></div>
       <span class="aksjonchip">${esc(chip)}</span></header>
     <main id="innhold" aria-live="polite"></main></div>
   <nav class="faner" aria-label="Hovedmeny"><div class="indre">
-    <div class="merkevare sidemerke" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20 L10 8 L14 14 L17 10 L21 20 Z" fill="currentColor" opacity=".9"/><circle cx="17" cy="5" r="2" fill="currentColor"/></svg>Takstgruppen Aktiv</div>
+    <img class="sidemerke" src="bilder/logo-lys.webp" width="640" height="397" alt="">
     <button type="button" data-side="hjem"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Hjem</button>
     <button type="button" data-side="lag"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 1.8 6 5"/></svg>Lag</button>
     <button type="button" data-side="registrer" aria-label="Registrer økt"><span class="pluss"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Registrer</button>
