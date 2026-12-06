@@ -28,13 +28,17 @@ async function tilbakeFraStrava(url: URL): Promise<Response> {
   const scope = url.searchParams.get("scope") || "";
   if (!scope.includes("activity:read")) return tilAppen({ strava: "mangler_tilgang" });
 
+  // Hvert steg får et navn, så appen og loggen viser hvor det stoppet.
+  let steg = "token";
   try {
     const svar = await stravaToken({ grant_type: "authorization_code", code: url.searchParams.get("code") || "" });
     const athleteId = svar.athlete?.id;
     if (!athleteId) throw new Error("Strava sendte ikke athlete-id");
 
-    const { data: annen } = await admin.from("deltakere").select("id")
+    steg = "lagre";
+    const { data: annen, error: feilAnnen } = await admin.from("deltakere").select("id")
       .eq("strava_athlete_id", athleteId).neq("id", deltakerId).maybeSingle();
+    if (feilAnnen) throw feilAnnen;
     if (annen) return tilAppen({ strava: "opptatt" });
 
     const rad: Tokenrad = {
@@ -45,12 +49,19 @@ async function tilbakeFraStrava(url: URL): Promise<Response> {
     if (t.error) throw t.error;
     const d = await admin.from("deltakere").update({ strava_athlete_id: athleteId }).eq("id", deltakerId);
     if (d.error) throw d.error;
+  } catch (e) {
+    console.error(`Strava-tilkobling feilet i steg «${steg}»:`, e instanceof Error ? e.message : JSON.stringify(e));
+    return tilAppen({ strava: "feil", steg });
+  }
 
-    const res = await hentSiste(rad);
+  // Koblingen er lagret. Feiler første henting, kan deltakeren trykke «Hent nå».
+  try {
+    const { data: rad } = await admin.from("strava_tokens").select("*").eq("deltaker_id", deltakerId).single();
+    const res = await hentSiste(rad as Tokenrad);
     return tilAppen({ strava: "ok", antall: String((res.ny || 0) + (res.oppdatert || 0)) });
   } catch (e) {
-    console.error("Strava-tilkobling feilet", e);
-    return tilAppen({ strava: "feil" });
+    console.error("Første henting fra Strava feilet:", e instanceof Error ? e.message : JSON.stringify(e));
+    return tilAppen({ strava: "ok_uten_henting" });
   }
 }
 
@@ -129,7 +140,7 @@ async function fraAppen(req: Request): Promise<Response> {
         return json({ feil: "Ukjent handling" }, 400);
     }
   } catch (e) {
-    console.error(handling, e);
+    console.error(handling, e instanceof Error ? e.message : JSON.stringify(e));
     const melding = e instanceof Error ? e.message : String(e);
     return json({ feil: melding.startsWith("Mangler hemmeligheten") ? melding : "Noe gikk galt mot Strava. Prøv igjen om litt." }, 500);
   }
