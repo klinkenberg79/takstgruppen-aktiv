@@ -3,6 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#002840">
+<link rel="icon" type="image/png" href="bilder/favicon.png">
+<link rel="apple-touch-icon" href="bilder/ikon-180.png">
 <title>Takstgruppen Aktiv</title>
 <style>body{margin:0}[hidden]{display:none!important}:root{padding-top:env(safe-area-inset-top,0px)}</style>
 <meta name="claude:viewport-fit-sides" content="cover">
@@ -12,36 +15,30 @@
 <style>
 /* Layout: mobilapp-skall, én kolonne (maks 520px), fast fanelinje nederst. Fra 960px: PC-oppsett med sidemeny (nederst i fila). Farger byttes til Takstgruppens profil senere. */
 :root {
-  --bg: #eef2f5;
-  --flate: #ffffff;
-  --flate2: #f5f8fa;
-  --tekst: #16222d;
-  --dempet: #5a6b7a;
-  --linje: #d9e1e8;
-  --primar: #1c5d86;
-  --primar-myk: #dcebf5;
-  --energi: #d9731a;
-  --energi-myk: #fbe9d8;
-  --god: #1f7a4d;
-  --feil: #b3261e;
-  --gull: #b8860b;
-  --solv: #7b8794;
-  --bronse: #a0612f;
-  --skygge: 0 1px 2px rgb(22 34 45 / .06), 0 4px 14px rgb(22 34 45 / .06);
+  /* Takstgruppens profilfarger (samme som i PowerPoint-malen) */
+  --bg: #002840;          /* mørk merkefarge, bakgrunn */
+  --dyp: #001B2C;         /* dypere variant, skiller og sidemeny */
+  --flate: #05334D;       /* kort og bokser */
+  --flate2: #0B3A56;      /* felt inne i kort */
+  --tekst: #FFFFFF;
+  --dempet: #8CA5B5;
+  --linje: #0B3A56;       /* kantlinje på kort */
+  --kant: #24597A;        /* kant på felt, knapper og valg */
+  --primar: #FFFFFF;      /* hovedfarge for valg, søyler og knapper */
+  --primar-myk: rgb(255 255 255 / .09);
+  --energi: #F58220;      /* aksent: brukes sparsomt (Registrer og bonus) */
+  --energi-myk: rgb(245 130 32 / .16);
+  --pa-energi: #002840;   /* tekst/ikon oppå oransje */
+  --god: #50AE32;         /* BARE på gode tall */
+  --feil: #FF8A80;
+  --gull: #E0B43C;
+  --solv: #A9B4C0;
+  --bronse: #D08B55;
+  --g-uth: #6FB3E0; --g-sty: #C9A3F0; --g-bev: #E8A0BF; --g-lag: #D08B55; --g-fri: #A9B4C0;
+  --skygge: 0 1px 2px rgb(0 0 0 / .18), 0 6px 18px rgb(0 0 0 / .14);
   --font-tittel: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
   --font-tekst: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0f161c; --flate: #18222b; --flate2: #1e2a34; --tekst: #e6edf3; --dempet: #9aabb9; --linje: #2a3845;
-    --primar: #6fb3e0; --primar-myk: #1d3446; --energi: #f0a04f; --energi-myk: #3a2a1a; --god: #5cc28d; --feil: #ff8a80;
-    --gull: #e0b43c; --solv: #a9b4c0; --bronse: #d08b55; --skygge: none; color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #0f161c; --flate: #18222b; --flate2: #1e2a34; --tekst: #e6edf3; --dempet: #9aabb9; --linje: #2a3845;
-  --primar: #6fb3e0; --primar-myk: #1d3446; --energi: #f0a04f; --energi-myk: #3a2a1a; --god: #5cc28d; --feil: #ff8a80;
-  --gull: #e0b43c; --solv: #a9b4c0; --bronse: #d08b55; --skygge: none; color-scheme: dark;
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html, body { background: var(--bg); }
@@ -86,6 +83,7 @@ main { display: flex; flex-direction: column; gap: 14px; padding-top: 6px; }
 .poenglinjer { display: flex; flex-direction: column; gap: 6px; font-size: .88rem; min-width: 0; }
 .poenglinje { display: flex; justify-content: space-between; gap: 8px; }
 .poenglinje .p { font-weight: 700; }
+.poenglinje:not(.av) .p { color: var(--god); }
 .poenglinje.av { color: var(--dempet); }
 .hint { margin-top: 12px; background: var(--flate2); border-radius: 10px; padding: 8px 12px; font-size: .84rem; }
 
@@ -193,7 +191,7 @@ nav.faner .indre { max-width: 520px; margin: 0 auto; display: grid; grid-templat
 nav.faner button { background: none; border: 0; padding: 8px 2px 10px; display: flex; flex-direction: column; align-items: center; gap: 3px; font-size: .7rem; color: var(--dempet); }
 nav.faner button svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 nav.faner button[aria-current="page"] { color: var(--primar); font-weight: 600; }
-nav.faner .pluss { width: 46px; height: 46px; border-radius: 14px; background: var(--primar); color: var(--flate); display: grid; place-items: center; margin-top: -14px; box-shadow: 0 4px 12px rgb(28 93 134 / .35); }
+nav.faner .pluss { width: 46px; height: 46px; border-radius: 14px; background: var(--primar); color: var(--flate); display: grid; place-items: center; margin-top: -14px; }
 nav.faner .pluss svg { stroke: currentColor; }
 
 .toast { position: fixed; left: 50%; bottom: calc(92px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); background: var(--tekst); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: .88rem; font-weight: 600; z-index: 30; max-width: calc(100% - 32px); text-align: center; }
@@ -205,9 +203,28 @@ nav.faner .pluss svg { stroke: currentColor; }
    Under 960px ser appen ut som før (mobiloppsett med fanelinje nederst).
    --------------------------------------------------------------------- */
 .sidemerke { display: none; }
+/* Logo og profil */
+header.topp .logo { display: block; height: 72px; width: auto; margin-bottom: 8px; }
+.logo-stor { align-self: center; width: min(280px, 72%); height: auto; margin: 0 0 8px; }
+input[type="number"], input[type="time"], input[type="text"], input[type="email"], input[type="password"], input[type="date"], select { background: var(--bg) !important; border-color: var(--kant) !important; }
+.typevalg label, .datovalg label, .bryter, .chip { border-color: var(--kant); }
+.typevalg label, .chip { background: transparent; }
+.bryter input { background: var(--kant); }
+a { color: var(--tekst); }
+.ml-sm { background: var(--primar-myk); color: var(--tekst); }
+.ekstern { background: var(--primar-myk); color: var(--dempet); }
+.demobanner { background: var(--dyp); border: 1px solid var(--linje); }
+.demobanner b, .demobanner button { color: var(--energi); }
+nav.faner { background: var(--dyp); }
+nav.faner .pluss { background: var(--energi); color: var(--pa-energi); box-shadow: 0 4px 14px rgb(245 130 32 / .35); }
+nav.faner button[data-side="registrer"][aria-current="page"] { color: var(--energi); }
+.stolpe i { background: var(--primar); }
+.toast { background: var(--tekst); color: var(--bg); }
+
 @media (min-width: 960px) {
   .app { max-width: 1240px; margin: 0 0 0 248px; padding: 0 40px 48px; }
   .app:has(> .innlogging) { margin-inline: auto; }
+  header.topp .logo { display: none; }
   .demobanner { margin-top: 20px; }
   header.topp { padding-block: 28px 10px; }
   header.topp .merkevare { display: none; }
@@ -217,19 +234,19 @@ nav.faner .pluss svg { stroke: currentColor; }
   /* Sidemeny */
   nav.faner { top: 0; right: auto; width: 248px; border-top: 0; border-right: 1px solid var(--linje); padding: 24px 16px; overflow-y: auto; }
   nav.faner .indre { max-width: none; margin: 0; display: flex; flex-direction: column; gap: 4px; }
-  .sidemerke { display: flex; padding: 4px 12px 20px; font-size: 1rem; }
-  .sidemerke svg { width: 26px; height: 26px; }
+  .sidemerke { display: block; width: 100%; max-width: 196px; height: auto; margin: 4px 8px 24px; }
   nav.faner button { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 10px 12px; border-radius: 10px; font-size: .95rem; color: var(--tekst); }
   nav.faner button svg { width: 22px; height: 22px; color: var(--dempet); }
   nav.faner button:hover { background: var(--flate2); }
   nav.faner button[aria-current="page"] { background: var(--primar-myk); color: var(--primar); }
   nav.faner button[aria-current="page"] svg { color: var(--primar); }
-  nav.faner button[data-side="registrer"] { order: -1; margin-bottom: 14px; background: var(--primar); color: var(--flate); font-weight: 600; box-shadow: 0 4px 12px rgb(28 93 134 / .25); }
+  nav.faner button[data-side="registrer"] { order: -1; margin-bottom: 14px; background: var(--energi); color: var(--pa-energi); font-weight: 700; box-shadow: 0 4px 14px rgb(245 130 32 / .25); }
   nav.faner button[data-side="registrer"]:hover { filter: brightness(1.08); }
-  nav.faner button[data-side="registrer"][aria-current="page"] { outline: 2px solid var(--primar); outline-offset: 2px; }
+  nav.faner button[data-side="registrer"][aria-current="page"] { color: var(--pa-energi); outline: 2px solid var(--energi); outline-offset: 2px; }
   nav.faner .sidemerke { order: -2; }
   nav.faner .pluss { width: 22px; height: 22px; margin: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; }
-  nav.faner button[data-side="registrer"] svg { color: var(--flate); }
+  nav.faner { border-right-color: var(--linje); }
+  nav.faner button[data-side="registrer"] svg { color: var(--pa-energi); }
 
   .toast { bottom: 32px; left: calc(50% + 124px); }
 
@@ -283,10 +300,7 @@ nav.faner .pluss svg { stroke: currentColor; }
   </div>
   <header class="topp">
     <div>
-      <div class="merkevare">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20 L10 8 L14 14 L17 10 L21 20 Z" fill="currentColor" opacity=".9"/><circle cx="17" cy="5" r="2" fill="currentColor"/></svg>
-        Takstgruppen Aktiv
-      </div>
+      <img class="logo" src="bilder/logo-lys.webp" width="640" height="397" alt="Takstgruppen Aktiv">
       <h1 id="sidetittel">Hjem</h1>
     </div>
     <span class="aksjonchip" id="aksjonchip"></span>
@@ -296,7 +310,7 @@ nav.faner .pluss svg { stroke: currentColor; }
 
 <nav class="faner" aria-label="Hovedmeny">
   <div class="indre">
-    <div class="merkevare sidemerke" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20 L10 8 L14 14 L17 10 L21 20 Z" fill="currentColor" opacity=".9"/><circle cx="17" cy="5" r="2" fill="currentColor"/></svg>Takstgruppen Aktiv</div>
+    <img class="sidemerke" src="bilder/logo-lys.webp" width="640" height="397" alt="">
     <button type="button" data-side="hjem"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Hjem</button>
     <button type="button" data-side="lag"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 1.8 6 5"/></svg>Lag</button>
     <button type="button" data-side="registrer" aria-label="Registrer økt"><span class="pluss"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Registrer</button>
@@ -337,7 +351,7 @@ const TYPER = [
   { kode: "annet", navn: "Annet", kort: "Ann", gruppe: "friluft", km: null },
 ];
 const TYPE = Object.fromEntries(TYPER.map(t => [t.kode, t]));
-const GRUPPEFARGE = { utholdenhet: "var(--primar)", styrke: "var(--energi)", bevegelighet: "var(--god)", lagidrett: "var(--bronse)", friluft: "var(--solv)" };
+const GRUPPEFARGE = { utholdenhet: "var(--g-uth)", styrke: "var(--g-sty)", bevegelighet: "var(--g-bev)", lagidrett: "var(--g-lag)", friluft: "var(--g-fri)" };
 
 // ======================================================================
 // Datoer (lokal tid, regnes som norsk tid i demoen)
