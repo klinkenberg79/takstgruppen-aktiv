@@ -185,6 +185,12 @@ nav.faner .pluss svg { stroke: currentColor; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (max-width: 360px) { .dagen { grid-template-columns: 1fr; justify-items: center; } .typevalg { grid-template-columns: repeat(2, 1fr); } }
 
+/* Nytt lag i lagkonkurransen */
+.nyttlag-boks { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--linje); }
+.nyttlag-skjema { margin-top: 10px; gap: 8px; }
+.valgrad { display: flex; align-items: center; gap: 8px; font-size: .88rem; cursor: pointer; }
+.valgrad input { width: 18px; height: 18px; accent-color: var(--primar); margin: 0; }
+
 /* ---------------------------------------------------------------------
    PC / bred skjerm (fra 960px): sidemeny til venstre og innhold over hele bredden.
    Under 960px ser appen ut som før (mobiloppsett med fanelinje nederst).

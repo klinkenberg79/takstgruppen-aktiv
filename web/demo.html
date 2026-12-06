@@ -198,6 +198,13 @@ nav.faner .pluss svg { stroke: currentColor; }
 .bekreft { display: flex; flex-direction: column; gap: 8px; background: var(--flate2); border-radius: 12px; padding: 12px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (max-width: 360px) { .dagen { grid-template-columns: 1fr; justify-items: center; } .typevalg { grid-template-columns: repeat(2, 1fr); } }
+/* Nytt lag i lagkonkurransen */
+.lenkeknapp { background: none; border: 0; color: var(--primar); font-weight: 600; padding: 4px 0; text-align: left; }
+.nyttlag-boks { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--linje); }
+.nyttlag-skjema { margin-top: 10px; gap: 8px; }
+.valgrad { display: flex; align-items: center; gap: 8px; font-size: .88rem; cursor: pointer; }
+.valgrad input { width: 18px; height: 18px; accent-color: var(--primar); margin: 0; }
+
 /* ---------------------------------------------------------------------
    PC / bred skjerm (fra 960px): sidemeny til venstre og innhold over hele bredden.
    Under 960px ser appen ut som før (mobiloppsett med fanelinje nederst).
@@ -206,6 +213,7 @@ nav.faner .pluss svg { stroke: currentColor; }
 /* Logo og profil */
 header.topp .logo { display: block; height: 72px; width: auto; margin-bottom: 8px; }
 .logo-stor { align-self: center; width: min(280px, 72%); height: auto; margin: 0 0 8px; }
+input[type="text"] { width: 100%; padding: 11px 12px; border: 1px solid var(--linje); border-radius: 10px; font-size: 1rem; }
 input[type="number"], input[type="time"], input[type="text"], input[type="email"], input[type="password"], input[type="date"], select { background: var(--bg) !important; border-color: var(--kant) !important; }
 .typevalg label, .datovalg label, .bryter, .chip { border-color: var(--kant); }
 .typevalg label, .chip { background: transparent; }
@@ -406,8 +414,10 @@ const PERSONER_RÅ = [
 ];
 
 const MEG = "meg";
-const STANDARD_LAGRET = { egne: [], profil: { navn: "Orion", kjonn: null, skjult: false }, nesteId: 1 };
+const STANDARD_LAGRET = { egne: [], profil: { navn: "Orion", kjonn: null, skjult: false }, nesteId: 1, mittLag: 1, nyeLag: [] };
 let lagret = lesLagret();
+const ANTALL_STANDARDLAG = LAG.length;
+LAG.push(...lagret.nyeLag);
 
 function lesLagret() {
   try { const r = localStorage.getItem("ta-demo-v1"); if (r) return Object.assign(structuredClone(STANDARD_LAGRET), JSON.parse(r)); } catch (e) {}
@@ -417,7 +427,7 @@ function skrivLagret() { try { localStorage.setItem("ta-demo-v1", JSON.stringify
 
 function byggPersoner() {
   const liste = PERSONER_RÅ.map((p, i) => ({ id: "p" + i, nr: 102 + i, navn: p[0], kjonn: p[1], type: p[2], firma: p[3], lag: p[4], niva: p[5], fav: p[6], skjult: false }));
-  liste.unshift({ id: MEG, nr: 101, navn: lagret.profil.navn, kjonn: lagret.profil.kjonn, type: "ansatt", firma: "Takstgruppen", lag: 1, skjult: lagret.profil.skjult });
+  liste.unshift({ id: MEG, nr: 101, navn: lagret.profil.navn, kjonn: lagret.profil.kjonn, type: "ansatt", firma: "Takstgruppen", lag: lagret.mittLag, skjult: lagret.profil.skjult });
   return liste;
 }
 
@@ -736,18 +746,26 @@ function visRegistrer() {
 function visLag() {
   const lag = lagresultat();
   const maks = Math.max(...lag.map(l => l.snitt), 1);
-  const mitt = lag.find(l => l.id === 1);
+  const mittId = lagret.mittLag;
+  const mitt = lag.find(l => l.id === mittId);
   $("#innhold").innerHTML = `
     <section class="kort" aria-labelledby="t-lagliste">
       <div class="kort-tittel"><h2 id="t-lagliste">Lagkonkurransen</h2><span class="dempet liten">Snittpoeng per deltaker</span></div>
       <ol class="rangering">${lag.map((l, i) => `
-        <li class="${l.id === 1 ? "meg" : ""}">
+        <li class="${l.id === mittId ? "meg" : ""}">
           <span class="plass p${i + 1} tall">${i + 1}</span>
           <span style="min-width:0"><span class="navn" style="display:block">${esc(l.navn)}</span>
-            <span class="under">${l.medlemmer.length} deltakere · ${l.sum} poeng totalt</span>
+            <span class="under">${l.medlemmer.length} av ${REGLER.lag.maks} · ${l.sum} poeng totalt${l.id !== mittId && l.medlemmer.length < REGLER.lag.maks ? ` · <button type="button" class="lenkeknapp" data-bli="${l.id}" style="font-size:inherit;padding:0">Bytt hit</button>` : ""}</span>
             <span class="lagstolpe" style="display:block"><i style="width:${l.snitt / maks * 100}%"></i></span></span>
           <span class="verdi tall">${l.snitt.toLocaleString("nb-NO", { maximumFractionDigits: 1 })}<small>snitt</small></span>
         </li>`).join("")}</ol>
+      <div class="nyttlag-boks">
+        <button type="button" class="lenkeknapp" id="visnyttlag" aria-expanded="false" aria-controls="nyttlag-ekstra">+ Nytt lag</button>
+        <form id="nyttlag-ekstra" class="nyttlag-skjema" hidden novalidate>
+          <div class="rad-knapper"><input type="text" id="lagnavn-ekstra" placeholder="Navn på laget" aria-label="Navn på det nye laget" style="flex:2 1 180px">
+          <button type="submit" class="knapp sek">Opprett lag</button></div>
+          <span class="dempet liten">Du flyttes over til det nye laget og forlater ${esc(mitt.navn)}.</span>
+        </form></div>
     </section>
     <section class="kort" aria-labelledby="t-mittlag">
       <div class="kort-tittel"><h2 id="t-mittlag">${esc(mitt.navn)}</h2><span class="dempet liten">Ditt lag</span></div>
@@ -757,6 +775,23 @@ function visLag() {
           <span class="verdi tall">${r.poeng}<small>poeng</small></span></li>`).join("")}</ol>
       <p class="dempet liten" style="margin:12px 0 0">Lagpoeng = sum av poengene delt på antall deltakere, men aldri på færre enn 3. Lag har 3–6 deltakere, og du kan bytte lag den første uka.</p>
     </section>`;
+  $("#visnyttlag").addEventListener("click", () => {
+    const f = $("#nyttlag-ekstra"); f.hidden = !f.hidden;
+    $("#visnyttlag").setAttribute("aria-expanded", String(!f.hidden));
+    if (!f.hidden) $("#lagnavn-ekstra").focus();
+  });
+  $("#nyttlag-ekstra").addEventListener("submit", e => {
+    e.preventDefault();
+    const navn = $("#lagnavn-ekstra").value.trim();
+    if (!navn) return visToast("Gi laget et navn.");
+    if (LAG.some(l => l.navn.toLowerCase() === navn.toLowerCase())) return visToast("Det finnes allerede et lag med det navnet.");
+    const nytt = { id: Math.max(...LAG.map(l => l.id)) + 1, navn };
+    LAG.push(nytt); lagret.nyeLag.push(nytt); lagret.mittLag = nytt.id; lagreProfil();
+    visLag(); visToast(`Laget ${navn} er laget, og du er med`);
+  });
+  document.querySelectorAll("[data-bli]").forEach(b => b.addEventListener("click", () => {
+    lagret.mittLag = Number(b.dataset.bli); lagreProfil(); visLag(); visToast("Du er med på laget!");
+  }));
 }
 
 const KATEGORIER = [
@@ -861,6 +896,7 @@ $("#aksjonchip").textContent = `${AKSJON.navn} · dag ${aksjonsdag()} av 42`;
 document.querySelectorAll("nav.faner button").forEach(b => b.addEventListener("click", () => visSide(b.dataset.side)));
 $("#nullstill").addEventListener("click", () => {
   lagret = structuredClone(STANDARD_LAGRET); lagret.egne = standardEgneOkter(); lagret.initiert = true; skrivLagret();
+  LAG.length = ANTALL_STANDARDLAG;
   PERSONER = byggPersoner(); visSide("hjem"); visToast("Demoen er nullstilt");
 });
 let startside = "hjem";
