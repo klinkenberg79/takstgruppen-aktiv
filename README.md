@@ -9,7 +9,7 @@ Aktivitetsapp for ansatte og samarbeidspartnere i Takstgruppen: vår- og høstak
 | Nettside / mobil-UI | Statiske filer på GitHub Pages (`web/`) | Gratis (offentlig repo) |
 | Innlogging | Supabase Auth, e-post og passord | Gratis |
 | Database | Supabase Postgres med Row Level Security | Gratis (500 MB) |
-| Strava-import (steg 4) | Supabase Edge Function + webhook | Gratis |
+| Strava-import | Supabase Edge Functions (`strava`, `strava-webhook`) + Strava webhook | Gratis |
 
 Nettleseren snakker direkte med Supabase. Alle tilgangsregler ligger i databasen (RLS), så den offentlige nøkkelen i `web/config.js` gir bare tilgang til det en innlogget deltaker skal se. Hemmeligheter (Supabase secret key, Strava client secret) ligger bare i Supabase, aldri i dette repoet.
 
@@ -24,7 +24,10 @@ web/                     Det som publiseres på GitHub Pages
 supabase/
   migrations/            Databaseskjema, kjøres i rekkefølge
   seed.sql               Firmadomene, aktivitetstyper, merker, aksjoner 2027
+  functions/             Edge Functions for Strava (publiseres av GitHub Actions)
+  config.toml            Innstillinger for funksjonene
 docs/OPPSETT.md          Steg-for-steg oppsett av kontoene
+docs/STRAVA.md           Oppsett av Strava-koblingen og regler for import
 .github/workflows/       Automatisk publisering ved push til main
 ```
 
@@ -36,7 +39,7 @@ Bare aktivitetene lagres som rådata. Poeng, lagpoeng og lister regnes ut i data
 - `aktiviteter` er alle økter, fra Strava eller manuelt. Egne økter kan registreres og endres i 3 dager, admin kan alltid.
 - `aksjoner`, `aksjonsdeltakere`, `lag`, `lagmedlemmer` styrer aksjonene. Maks 6 per lag, lagbytte første uka.
 - `merker`, `tildelte_merker` er merker til heder og ære.
-- `strava_tokens` kan bare leses av serveren.
+- `strava_tokens` kan bare leses av serveren. Importen går gjennom `strava_lagre_okt`, som oversetter typen og følger samme frist som manuell registrering.
 - `endringslogg` logger alle endringer og slettinger av økter.
 
 Visninger og funksjoner:

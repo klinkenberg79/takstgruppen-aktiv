@@ -169,6 +169,7 @@ input[type="number"], input[type="time"], select { width: 100%; padding: 11px 12
 .profilhode { display: flex; gap: 14px; align-items: center; }
 .avatar { width: 56px; height: 56px; border-radius: 50%; background: var(--primar); color: var(--flate); display: grid; place-items: center; font-family: var(--font-tittel); font-weight: 700; font-size: 1.3rem; flex: none; }
 .strava { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
+.strava-knapp { width: auto; padding: 10px 14px; background: #FC5200; color: #fff; flex: none; }  /* Stravas egen farge */
 
 /* Fanelinje */
 nav.faner { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; background: var(--flate); border-top: 1px solid var(--linje);

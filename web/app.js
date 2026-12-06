@@ -77,7 +77,7 @@ async function hentAlle(tabell, kolonner, filter) {
 
 async function lastData() {
   const [personer, typer, aksjoner] = await Promise.all([
-    hentAlle("deltakere", "id, deltakernummer, navn, epost, type, firma, kjonn, skjult_i_lister, er_admin", q => q.order("deltakernummer")),
+    hentAlle("deltakere", "id, deltakernummer, navn, epost, type, firma, kjonn, skjult_i_lister, er_admin, strava_athlete_id", q => q.order("deltakernummer")),
     hentAlle("aktivitetstyper", "kode, navn, gruppe, km_kategori, sortering, aktiv", q => q.order("sortering")),
     hentAlle("aksjoner", "id, navn, startdato, sluttdato, regler", q => q.order("startdato")),
   ]);
@@ -619,8 +619,11 @@ async function visProfil() {
     <section class="kort"><div class="kort-tittel"><h2>Ukas merker</h2><span class="dempet liten">Til heder og ære</span></div>
       <div class="merker">${merker.map(m => `<div class="merke"><span class="medalje ${m.niva || ""}">${m.niva === "gull" ? "Gull" : m.niva === "solv" ? "Sølv" : `<span class="tall">${m.ant}/${m.solv}</span>`}</span>
         <b>${m.navn}</b><span class="dempet"><span class="tall">${m.ant}</span> ${m.enhet}</span></div>`).join("")}</div></section>
-    <section class="kort strava"><div><h3>Strava</h3><div class="dempet liten">Automatisk henting av økter kommer snart. Kart og puls lagres ikke.</div></div>
-      <button type="button" class="knapp" style="width:auto;padding:10px 14px;background:var(--energi)" id="strava">Koble til</button></section>
+    <section class="kort strava">${meg.strava_athlete_id
+      ? `<div style="min-width:0"><h3>Strava</h3><div class="dempet liten">Koblet til. Nye økter kommer inn automatisk. <span id="strava-sist"></span></div></div>
+        <span class="rad-knapper" style="flex:none;gap:14px"><button type="button" class="lenkeknapp" id="strava-hent">Hent nå</button><button type="button" class="lenkeknapp" id="strava-fra">Koble fra</button></span>`
+      : `<div style="min-width:0"><h3>Strava</h3><div class="dempet liten">Hent øktene dine automatisk. Bare type, tid, distanse og navn lagres, ikke kart eller puls.</div></div>
+        <button type="button" class="knapp strava-knapp" id="strava">Koble til Strava</button>`}</section>
     <section class="kort"><div class="kort-tittel"><h2>Innstillinger</h2></div>
       <form id="profilskjema" style="gap:10px" novalidate>
         <div class="felt"><label for="p-navn">Navn</label><input id="p-navn" type="text" value="${esc(meg.navn)}"></div>
@@ -633,7 +636,7 @@ async function visProfil() {
     <div id="adminplass"></div>
     <button type="button" class="knapp sek" id="loggut">Logg ut</button>`;
 
-  $("#strava").addEventListener("click", () => visToast("Strava-koblingen kommer i neste versjon"));
+  kobleStravaKnapper();
   $("#loggut").addEventListener("click", () => sb.auth.signOut());
   $("#profilskjema").addEventListener("submit", async e => {
     e.preventDefault();
@@ -644,6 +647,57 @@ async function visProfil() {
     await oppdater("profil"); visToast("Profilen er lagret");
   });
   if (meg.er_admin) await visAdmin();
+}
+
+// ---------------------------------------------------------------------
+// Strava (alt mot Strava går via Edge Function «strava»; nøklene er der)
+// ---------------------------------------------------------------------
+async function strava(handling) {
+  const { data, error } = await sb.functions.invoke("strava", { body: { handling } });
+  if (error) {
+    let melding = "Får ikke kontakt med Strava-tjenesten. Prøv igjen om litt.";
+    try { const j = await error.context.json(); if (j.feil) melding = j.feil; } catch (e) {}
+    throw new Error(melding);
+  }
+  return data;
+}
+
+function kobleStravaKnapper() {
+  $("#strava")?.addEventListener("click", async e => {
+    e.target.disabled = true;
+    try { location.href = (await strava("koble")).url; }
+    catch (err) { e.target.disabled = false; visToast(err.message); }
+  });
+  $("#strava-hent")?.addEventListener("click", async e => {
+    e.target.disabled = true; visToast("Henter fra Strava …");
+    try { const r = await strava("hent"); await oppdater("profil"); visToast(r.nye ? `${r.nye} nye økter fra Strava` : "Ingen nye økter i Strava"); }
+    catch (err) { e.target.disabled = false; visToast(err.message); }
+  });
+  $("#strava-fra")?.addEventListener("click", async e => {
+    if (!confirm("Koble fra Strava? Øktene som allerede er hentet blir liggende.")) return;
+    e.target.disabled = true;
+    try { await strava("koble_fra"); await oppdater("profil"); visToast("Strava er koblet fra"); }
+    catch (err) { e.target.disabled = false; visToast(err.message); }
+  });
+  if ($("#strava-sist")) strava("status").then(r => {
+    if (r.sist_hentet && $("#strava-sist")) { const d = new Date(r.sist_hentet);
+      $("#strava-sist").textContent = `Sist hentet ${pentDato(iso(d)).toLowerCase()} kl. ${pad(d.getHours())}:${pad(d.getMinutes())}.`; }
+  }).catch(() => {});
+}
+
+// Tilbake fra Strava sin godkjenningsside: vis resultatet og rydd adressen.
+function stravaTilbakemelding() {
+  const p = new URLSearchParams(location.search), status = p.get("strava");
+  if (!status) return null;
+  history.replaceState(null, "", location.pathname + location.hash);
+  const antall = Number(p.get("antall") || 0);
+  return {
+    ok: `Strava er koblet til${antall ? `. ${antall} økter fra de siste dagene er hentet` : ""}.`,
+    avbrutt: "Du avbrøt Strava-tilkoblingen.",
+    mangler_tilgang: "Du må krysse av for at appen kan lese aktivitetene dine. Prøv igjen.",
+    opptatt: "Denne Strava-kontoen er allerede koblet til en annen deltaker.",
+    utlopt: "Tilkoblingen tok for lang tid. Prøv igjen.",
+  }[status] || "Noe gikk galt med Strava-tilkoblingen. Prøv igjen.";
 }
 
 async function visAdmin() {
@@ -669,6 +723,9 @@ async function visAdmin() {
         <div class="rad2"><div class="felt"><label for="k-start">Start</label><input id="k-start" type="date" value="${IDAG}"></div>
         <div class="felt"><label for="k-slutt">Slutt</label><input id="k-slutt" type="date" value="${leggTil(IDAG, 41)}"></div></div>
         <button type="submit" class="knapp sek">Opprett aksjon</button></form></section>
+    <section class="kort"><div class="kort-tittel"><h2>Admin: Strava</h2></div>
+      <p class="dempet liten" style="margin:0 0 10px" id="webhook-tekst">Sjekker automatisk henting …</p>
+      <button type="button" class="knapp sek" id="webhook-knapp" hidden></button></section>
     ${flaggede.length ? `<section class="kort"><div class="kort-tittel"><h2>Admin: flaggede økter</h2></div>
       <ul class="adminliste">${flaggede.map(o => `<li><span>${esc(person(o.pid)?.navn)} · ${esc(S.TYPE[o.type]?.navn)} · ${tid(o.min)}${o.km ? " · " + kmTekst(o.km) : ""}<span class="dempet"> · ${esc(pentDato(o.dato))}</span></span>
         <span class="rad-knapper" style="flex:none"><button type="button" class="lenkeknapp" data-godkjenn="${o.id}">Godkjenn</button><button type="button" class="lenkeknapp" style="color:var(--feil)" data-avvis="${o.id}">Slett</button></span></li>`).join("")}</ul></section>` : ""}`;
@@ -695,6 +752,19 @@ async function visAdmin() {
     if (error) return visToast(norskFeil(error));
     visToast(`${navn} er opprettet`); location.reload();
   });
+  const visWebhook = r => {
+    $("#webhook-tekst").textContent = r.aktiv
+      ? "Automatisk henting er på. Strava sier fra når noen lagrer, endrer eller sletter en økt."
+      : "Automatisk henting er av. Deltakerne må trykke «Hent nå» i profilen sin.";
+    const k = $("#webhook-knapp"); k.hidden = false; k.disabled = false;
+    k.textContent = r.aktiv ? "Slå av automatisk henting" : "Slå på automatisk henting";
+    k.onclick = async () => {
+      k.disabled = true;
+      try { visWebhook(await strava(r.aktiv ? "webhook_av" : "webhook_pa")); visToast("Lagret"); }
+      catch (err) { k.disabled = false; visToast(err.message); }
+    };
+  };
+  strava("webhook_status").then(visWebhook).catch(err => { if ($("#webhook-tekst")) $("#webhook-tekst").textContent = err.message; });
   const vurder = async (id, ok) => {
     const { error } = await sb.rpc("vurder_flagg", { p_aktivitet_id: id, p_godkjent: ok });
     if (error) return visToast(norskFeil(error));
@@ -720,6 +790,8 @@ async function start(session) {
     $("#ut").addEventListener("click", () => sb.auth.signOut()); return;
   }
   byggSkall();
+  const stravaMelding = stravaTilbakemelding();
+  if (stravaMelding) { try { localStorage.setItem("ta-side", "profil"); } catch (e) {} setTimeout(() => visToast(stravaMelding), 300); }
   let s = "hjem"; try { const l = localStorage.getItem("ta-side"); if (SIDETITLER[l]) s = l; } catch (e) {}
   visSide(s);
 }
