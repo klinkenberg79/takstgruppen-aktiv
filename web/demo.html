@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
-/* Layout: mobilapp-skall, én kolonne (maks 520px), fast fanelinje nederst. Farger byttes til Takstgruppens profil senere. */
+/* Layout: mobilapp-skall, én kolonne (maks 520px), fast fanelinje nederst. Fra 960px: PC-oppsett med sidemeny (nederst i fila). Farger byttes til Takstgruppens profil senere. */
 :root {
   --bg: #eef2f5;
   --flate: #ffffff;
@@ -200,6 +200,78 @@ nav.faner .pluss svg { stroke: currentColor; }
 .bekreft { display: flex; flex-direction: column; gap: 8px; background: var(--flate2); border-radius: 12px; padding: 12px; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 @media (max-width: 360px) { .dagen { grid-template-columns: 1fr; justify-items: center; } .typevalg { grid-template-columns: repeat(2, 1fr); } }
+/* ---------------------------------------------------------------------
+   PC / bred skjerm (fra 960px): sidemeny til venstre og innhold over hele bredden.
+   Under 960px ser appen ut som før (mobiloppsett med fanelinje nederst).
+   --------------------------------------------------------------------- */
+.sidemerke { display: none; }
+@media (min-width: 960px) {
+  .app { max-width: 1240px; margin: 0 0 0 248px; padding: 0 40px 48px; }
+  .app:has(> .innlogging) { margin-inline: auto; }
+  .demobanner { margin-top: 20px; }
+  header.topp { padding-block: 28px 10px; }
+  header.topp .merkevare { display: none; }
+  h1 { font-size: 1.9rem; }
+  .kort { padding: 20px; }
+
+  /* Sidemeny */
+  nav.faner { top: 0; right: auto; width: 248px; border-top: 0; border-right: 1px solid var(--linje); padding: 24px 16px; overflow-y: auto; }
+  nav.faner .indre { max-width: none; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+  .sidemerke { display: flex; padding: 4px 12px 20px; font-size: 1rem; }
+  .sidemerke svg { width: 26px; height: 26px; }
+  nav.faner button { flex-direction: row; justify-content: flex-start; gap: 12px; padding: 10px 12px; border-radius: 10px; font-size: .95rem; color: var(--tekst); }
+  nav.faner button svg { width: 22px; height: 22px; color: var(--dempet); }
+  nav.faner button:hover { background: var(--flate2); }
+  nav.faner button[aria-current="page"] { background: var(--primar-myk); color: var(--primar); }
+  nav.faner button[aria-current="page"] svg { color: var(--primar); }
+  nav.faner button[data-side="registrer"] { order: -1; margin-bottom: 14px; background: var(--primar); color: var(--flate); font-weight: 600; box-shadow: 0 4px 12px rgb(28 93 134 / .25); }
+  nav.faner button[data-side="registrer"]:hover { filter: brightness(1.08); }
+  nav.faner button[data-side="registrer"][aria-current="page"] { outline: 2px solid var(--primar); outline-offset: 2px; }
+  nav.faner .sidemerke { order: -2; }
+  nav.faner .pluss { width: 22px; height: 22px; margin: 0; border-radius: 0; background: none; box-shadow: none; color: inherit; }
+  nav.faner button[data-side="registrer"] svg { color: var(--flate); }
+
+  .toast { bottom: 32px; left: calc(50% + 124px); }
+
+  /* Innhold i kolonner */
+  main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; padding-top: 10px; }
+
+  /* Hjem: dagens poeng og uka side om side, resten over hele bredden */
+  main[data-side="hjem"] { align-items: stretch; }
+  main[data-side="hjem"] > * { grid-column: 1 / -1; }
+  main[data-side="hjem"] > .kort:has(.dagen), main[data-side="hjem"] > .kort:has(.uke) { grid-column: auto; }
+  main[data-side="hjem"] > .kort:has(.uke) { display: flex; flex-direction: column; }
+  main[data-side="hjem"] .uke { flex: 1; }
+  main[data-side="hjem"] .stolpe { max-width: 44px; height: 96px; }
+  .nokkeltall { gap: 20px; }
+  .nokkeltall div { padding: 16px; background: var(--flate); border: 1px solid var(--linje); box-shadow: var(--skygge); border-radius: 16px; }
+  .nokkeltall b { font-size: 1.7rem; }
+  .nokkeltall span { font-size: .8rem; }
+  .okter { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; }
+  .okt:nth-child(2) { border-top: 0; }
+
+  /* Registrer: ett skjema med god bredde */
+  main[data-side="registrer"] { grid-template-columns: minmax(0, 760px); }
+  .typevalg { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
+
+  /* Lister: filtre til venstre, listen til høyre */
+  main[data-side="lister"] { grid-template-columns: 320px minmax(0, 1fr); }
+  main[data-side="lister"] .filtre { position: sticky; top: 20px; background: var(--flate); border: 1px solid var(--linje); border-radius: 16px; padding: 16px; box-shadow: var(--skygge); gap: 14px; }
+  main[data-side="lister"] .chips { flex-wrap: wrap; overflow: visible; }
+  .rangering li.meg { margin-inline: -20px; padding-inline: 20px; }
+
+  /* Profil og admin: kortene flyter i to spalter */
+  main[data-side="profil"] { display: block; columns: 2; column-gap: 20px; }
+  main[data-side="profil"] > * { break-inside: avoid; margin-bottom: 20px; }
+  main[data-side="profil"] > #adminplass, main[data-side="profil"] > #loggut { column-span: all; }
+  #adminplass:empty { display: none; }
+  #adminplass { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
+  #loggut { display: block; width: auto; padding-inline: 28px; }
+  main > p, main > .innlogging { grid-column: 1 / -1; }
+}
+@media (min-width: 1400px) {
+  main[data-side="hjem"] { grid-template-columns: 1.2fr 1fr; }
+}
 </style>
 
 </head>
@@ -224,6 +296,7 @@ nav.faner .pluss svg { stroke: currentColor; }
 
 <nav class="faner" aria-label="Hovedmeny">
   <div class="indre">
+    <div class="merkevare sidemerke" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20 L10 8 L14 14 L17 10 L21 20 Z" fill="currentColor" opacity=".9"/><circle cx="17" cy="5" r="2" fill="currentColor"/></svg>Takstgruppen Aktiv</div>
     <button type="button" data-side="hjem"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Hjem</button>
     <button type="button" data-side="lag"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 1.8 6 5"/></svg>Lag</button>
     <button type="button" data-side="registrer" aria-label="Registrer økt"><span class="pluss"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Registrer</button>
@@ -477,6 +550,7 @@ function visSide(ny, opts = {}) {
   if (opts.rediger) redigerId = opts.rediger;
   bekreftSlett = false;
   $("#sidetittel").textContent = redigerId ? "Endre økt" : SIDETITLER[ny];
+  $("#innhold").dataset.side = ny;
   document.querySelectorAll("nav.faner button").forEach(b => b.toggleAttribute("aria-current", b.dataset.side === ny) || b.dataset.side === ny && b.setAttribute("aria-current", "page"));
   document.querySelectorAll("nav.faner button").forEach(b => b.dataset.side === ny ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   ({ hjem: visHjem, registrer: visRegistrer, lag: visLag, lister: visLister, profil: visProfil })[ny]();

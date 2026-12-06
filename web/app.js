@@ -257,6 +257,7 @@ function byggSkall() {
       <span class="aksjonchip">${esc(chip)}</span></header>
     <main id="innhold" aria-live="polite"></main></div>
   <nav class="faner" aria-label="Hovedmeny"><div class="indre">
+    <div class="merkevare sidemerke" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 20 L10 8 L14 14 L17 10 L21 20 Z" fill="currentColor" opacity=".9"/><circle cx="17" cy="5" r="2" fill="currentColor"/></svg>Takstgruppen Aktiv</div>
     <button type="button" data-side="hjem"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v9h-5v-6H9v6H4z"/></svg>Hjem</button>
     <button type="button" data-side="lag"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 1.8 6 5"/></svg>Lag</button>
     <button type="button" data-side="registrer" aria-label="Registrer økt"><span class="pluss"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Registrer</button>
@@ -270,6 +271,7 @@ function visSide(ny, opts = {}) {
   side = ny;
   redigerId = opts.rediger || null;
   $("#sidetittel").textContent = redigerId ? "Endre økt" : SIDETITLER[ny];
+  $("#innhold").dataset.side = ny;
   document.querySelectorAll("nav.faner button").forEach(b => b.dataset.side === ny ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   ({ hjem: visHjem, registrer: visRegistrer, lag: visLag, lister: visLister, profil: visProfil })[ny]();
   window.scrollTo(0, 0);
