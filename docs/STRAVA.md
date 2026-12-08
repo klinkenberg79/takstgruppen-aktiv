@@ -88,9 +88,12 @@ Koden som snakker med Strava ligger i repoet (`supabase/functions`). GitHub publ
 2. Strava spør om appen får lese aktivitetene dine. La avkryssingene stå og trykk **Authorize**.
 3. Du kommer tilbake til appen med meldingen «Strava er koblet til». Økter fra de siste dagene er hentet.
 4. Lenger ned under **Admin: Strava**: trykk **Slå på automatisk henting**. Da sier Strava fra hver gang noen lagrer, endrer eller sletter en økt. Dette gjøres én gang for hele appen.
-5. Lagre en kort økt i Strava (eller endre navnet på en). Den skal dukke opp i appen innen et minutt (last siden på nytt).
+5. Kontroll: kortet **Admin: Strava** skal si «Automatisk henting er på». Står det «av», trykker du knappen igjen. Kommer det en feilmelding, send den til Claude.
+6. Lagre en kort økt i Strava (eller endre navnet på en). Den skal dukke opp i appen innen et minutt (last siden på nytt).
 
 ---
+
+**Reserve:** Appen henter også nye Strava-økter selv hver gang den åpnes (høyst hvert 10. minutt). Så selv om et varsel fra Strava skulle forsvinne, kommer økten inn neste gang deltakeren åpner appen. «Sist hentet» under Profil viser når det sist skjedde.
 
 ## Slik oversettes Strava-øktene
 

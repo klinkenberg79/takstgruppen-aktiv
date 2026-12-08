@@ -798,6 +798,28 @@ async function start(session) {
   if (stravaMelding) { try { localStorage.setItem("ta-side", "profil"); } catch (e) {} setTimeout(() => visToast(stravaMelding), 300); }
   let s = "hjem"; try { const l = localStorage.getItem("ta-side"); if (SIDETITLER[l]) s = l; } catch (e) {}
   visSide(s);
+  if (!stravaMelding) stravaAutoHent();
 }
+
+// Reserve for Stravas webhook: hent nye Strava-økter når appen åpnes eller
+// kommer tilbake i forgrunnen, høyst hvert 10. minutt per enhet.
+let stravaHenter = false;
+async function stravaAutoHent() {
+  if (!S.meg?.strava_athlete_id || stravaHenter) return;
+  let sist = 0; try { sist = Number(localStorage.getItem("ta-strava-auto") || 0); } catch (e) {}
+  if (Date.now() - sist < 10 * 60e3) return;
+  stravaHenter = true;
+  try {
+    try { localStorage.setItem("ta-strava-auto", String(Date.now())); } catch (e) {}
+    const r = await strava("hent");
+    if (r.nye || r.oppdatert) {
+      if (side === "registrer") await lastData();  // ikke forstyrr et skjema som fylles ut
+      else await oppdater();
+      if (r.nye) visToast(r.nye === 1 ? "1 ny økt fra Strava" : `${r.nye} nye økter fra Strava`);
+    }
+  } catch (e) { /* stille: deltakeren kan trykke «Hent nå» i profilen */ }
+  finally { stravaHenter = false; }
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible" && S.uid) stravaAutoHent(); });
 // setTimeout: Supabase anbefaler å ikke kalle databasen direkte inne i denne tilbakekallingen.
 sb.auth.onAuthStateChange((_hendelse, session) => setTimeout(() => start(session), 0));
