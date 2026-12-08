@@ -1,30 +1,179 @@
 name: Publiser til GitHub Pages
 
+# Publiserer appen:
+#   /          = main (den ekte appen)
+#   /staging/  = PR-en som sist ble lagt på staging (eller main), koblet til
+#                TEST-databasen, med oransje «STAGING»-stripe øverst.
+# Kjøres når main endres, og når «Staging-database» er ferdig for en PR.
+# Etterpå kjøres brukertestene mot staging-siden.
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
+  workflow_run:
+    workflows: ["Staging-database"]
+    types: [completed]
 
 permissions:
   contents: read
   pages: write
   id-token: write
+  statuses: write
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
+
+env:
+  STAGING_URL: https://klinkenberg79.github.io/takstgruppen-aktiv/staging/
+  PROD_REF: qnjqiwihwtthjemrsfnc
 
 jobs:
-  deploy:
+  bygg:
+    # Fra en PR: bare når staging-databasen ble oppdatert uten feil, og aldri fra forks.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'pull_request' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    outputs:
+      sha: ${{ steps.valg.outputs.sha }}
+      pr: ${{ steps.valg.outputs.pr }}
+      klar: ${{ steps.config.outputs.klar }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Hva skal på staging?
+        id: valg
+        env:
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_PR: ${{ github.event.workflow_run.pull_requests[0].number }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_run" ]; then
+            echo "sha=$RUN_SHA" >> "$GITHUB_OUTPUT"; echo "pr=$RUN_PR" >> "$GITHUB_OUTPUT"
+          else
+            echo "sha=$GITHUB_SHA" >> "$GITHUB_OUTPUT"; echo "pr=" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.valg.outputs.sha }}
+          path: staging-kilde
+
+      - name: Sjekk staging-oppsettet
+        id: config
+        run: |
+          ref=$(grep -oE 'https://[a-z0-9]+\.supabase\.co' staging-kilde/staging/config.js 2>/dev/null | head -1 | sed -E 's#https://([a-z0-9]+)\.supabase\.co#\1#')
+          if [ -z "$ref" ]; then echo "::notice::Staging er ikke satt opp ennå. Publiserer bare appen."; echo "klar=false" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if [ "$ref" = "$PROD_REF" ]; then echo "::error::staging/config.js peker på den ekte databasen."; exit 1; fi
+          echo "klar=true" >> "$GITHUB_OUTPUT"
+
+      - name: Sett sammen siden
+        env:
+          PR: ${{ steps.valg.outputs.pr }}
+          SHA: ${{ steps.valg.outputs.sha }}
+          KLAR: ${{ steps.config.outputs.klar }}
+        run: |
+          mkdir _site && cp -r web/. _site/
+          if [ "$KLAR" = "true" ]; then
+            mkdir _site/staging && cp -r staging-kilde/web/. _site/staging/
+            cp staging-kilde/staging/config.js _site/staging/config.js
+            echo "$SHA" > _site/staging/versjon.txt
+            if [ -n "$PR" ]; then hva="PR #$PR"; else hva="siste versjon av main"; fi
+            stripe="<div style=\"position:sticky;top:0;z-index:9999;background:#F58220;color:#002840;font:600 13px/1.3 system-ui,sans-serif;text-align:center;padding:6px 10px\">STAGING · $hva · testdata, ikke den ekte appen</div>"
+            for f in _site/staging/index.html _site/staging/demo.html; do
+              [ -f "$f" ] || continue
+              STRIPE="$stripe" perl -0pi -e 's/<body([^>]*)>/<body$1>\n$ENV{STRIPE}/; s/<title>/<meta name="robots" content="noindex"><title>STAGING · /' "$f"
+            done
+          fi
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  publiser:
+    needs: bygg
     runs-on: ubuntu-latest
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/configure-pages@v5
-      - uses: actions/upload-pages-artifact@v3
-        with:
-          path: web
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  test-staging:
+    needs: [bygg, publiser]
+    if: needs.bygg.outputs.klar == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHA: ${{ needs.bygg.outputs.sha }}
+      PR: ${{ needs.bygg.outputs.pr }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Vis staging-lenken på PR-en
+        if: needs.bygg.outputs.pr != ''
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=success -f context="Staging-side" \
+            -f target_url="$STAGING_URL" -f description="PR #$PR ligger på staging. Trykk Details for å teste."
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.bygg.outputs.sha }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Vent til staging-siden viser riktig versjon
+        run: |
+          for i in $(seq 1 60); do
+            if [ "$(curl -fsS "${STAGING_URL}versjon.txt?t=$i" 2>/dev/null)" = "$SHA" ]; then echo "Klar."; exit 0; fi
+            sleep 10
+          done
+          echo "::error::Staging-siden ble ikke oppdatert innen 10 minutter."; exit 1
+
+      - name: Installer Playwright
+        working-directory: tester
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+
+      - name: Nullstill testbrukerne på staging
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          TEST_PASSORD: ${{ secrets.STAGING_TEST_PASSORD }}
+        run: |
+          ref=$(grep -oE 'https://[a-z0-9]+\.supabase\.co' staging/config.js | head -1 | sed -E 's#https://([a-z0-9]+)\.supabase\.co#\1#')
+          tester/nullstill-staging.sh "$ref"
+
+      - name: Kjør brukertestene mot staging
+        id: tester
+        working-directory: tester
+        env:
+          TEST_URL: ${{ env.STAGING_URL }}
+          TEST_PASSORD: ${{ secrets.STAGING_TEST_PASSORD }}
+        run: npx playwright test
+
+      - name: Lagre rapport og skjermbilder
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testrapport-staging
+          path: |
+            tester/rapport
+            tester/resultater
+          retention-days: 14
+
+      - name: Vis testresultatet på PR-en
+        if: always() && needs.bygg.outputs.pr != ''
+        run: |
+          if [ "${{ steps.tester.outcome }}" = "success" ]; then s=success; d="Alle brukertester gikk bra på staging"; else s=failure; d="Noen brukertester feilet på staging"; fi
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$SHA" -f state=$s -f context="Brukertester på staging" \
+            -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" -f description="$d"

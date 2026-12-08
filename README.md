@@ -26,10 +26,22 @@ supabase/
   seed.sql               Firmadomene, aktivitetstyper, merker, aksjoner 2027
   functions/             Edge Functions for Strava (publiseres av GitHub Actions)
   config.toml            Innstillinger for funksjonene
+staging/config.js        Adresse og offentlig nøkkel til TEST-databasen (staging)
+tester/                  Brukertester (Playwright), testbrukere og testdata
 docs/OPPSETT.md          Steg-for-steg oppsett av kontoene
 docs/STRAVA.md           Oppsett av Strava-koblingen og regler for import
-.github/workflows/       Automatisk publisering ved push til main
+docs/STAGING.md          Staging-siden og brukertestene: oppsett og bruk
+.github/workflows/       Publisering, staging og brukertester
 ```
+
+## Staging og tester
+
+Hver PR testes før den merges:
+
+- **Brukertester** kjører på en helt ny testdatabase inne i GitHub (ingen ekte data).
+- **Staging-siden** https://klinkenberg79.github.io/takstgruppen-aktiv/staging/ viser PR-en mot en egen testdatabase, med testbrukere, og brukertestene kjøres der også.
+
+Se [docs/STAGING.md](docs/STAGING.md).
 
 ## Datamodell i korte trekk
 

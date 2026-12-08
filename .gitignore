@@ -4,3 +4,6 @@ dist/
 .env
 .env.*
 supabase/.temp/
+tester/node_modules/
+tester/rapport/
+tester/resultater/
