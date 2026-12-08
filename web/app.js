@@ -646,7 +646,14 @@ async function visProfil() {
     if (error) return visToast(norskFeil(error));
     await oppdater("profil"); visToast("Profilen er lagret");
   });
-  if (meg.er_admin) await visAdmin();
+  if (meg.er_admin) {
+    try { await visAdmin(); }
+    catch (e) {
+      console.error(e);
+      $("#adminplass").innerHTML = `<section class="kort"><div class="kort-tittel"><h2>Admin</h2></div>
+        <p class="feilmelding">Admin-verktøyene kunne ikke vises: ${esc(norskFeil(e))}</p></section>`;
+    }
+  }
 }
 
 // ---------------------------------------------------------------------
