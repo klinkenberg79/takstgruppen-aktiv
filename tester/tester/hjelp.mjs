@@ -38,11 +38,12 @@ export async function gaTil(page, side) {
 
 export const toast = page => page.locator(".toast");
 
-export async function registrerOkt(page, { type, min, km, reisevei }) {
+export async function registrerOkt(page, { type, min, km, reisevei, beskrivelse }) {
   await gaTil(page, "registrer");
   await expect(page.locator("#sidetittel")).toHaveText("Registrer økt");
   await page.locator(`label:has(input[name=type][value="${type}"])`).click();
   await page.locator("#f-min").fill(String(min));
   if (km != null) await page.locator("#f-km").fill(String(km));
   if (reisevei) await page.locator("label[for=f-rv]").click();
+  if (beskrivelse) await page.getByLabel("Beskrivelse (valgfri)").fill(beskrivelse);
 }

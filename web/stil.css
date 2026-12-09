@@ -95,6 +95,7 @@ main { display: flex; flex-direction: column; gap: 14px; padding-top: 6px; }
 .okt-ikon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-family: var(--font-tittel); font-weight: 700; font-size: .78rem; }
 .okt-navn { font-weight: 600; }
 .okt-meta { font-size: .8rem; color: var(--dempet); }
+.okt-beskrivelse { display: block; font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .merkelapp { display: inline-block; font-size: .68rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-left: 4px; vertical-align: 1px; }
 .ml-rv { background: var(--primar-myk); color: var(--primar); }
 .ml-sm { background: var(--energi-myk); color: var(--energi); }

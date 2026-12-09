@@ -62,18 +62,22 @@ test.describe("Deltaker", () => {
     await expect(rad).toContainText("Reisevei");
   });
 
-  test("endrer og sletter en økt", async ({ page }) => {
+  test("endrer beskrivelse og varighet, og sletter en økt", async ({ page }) => {
     await loggInn(page, BRUKER.ansatt);
-    await registrerOkt(page, { type: "gatur", min: 20 });
+    await registrerOkt(page, { type: "gatur", min: 20, beskrivelse: "Lunsjtur rundt kvartalet" });
     await page.getByRole("button", { name: "Lagre økt" }).click();
     await expect(toast(page)).toContainText("Økt lagret");
+    await expect(page.locator(".okt", { hasText: "Gåtur" }).locator(".okt-beskrivelse")).toHaveText("Lunsjtur rundt kvartalet");
 
     await page.locator(".okt", { hasText: "Gåtur" }).click();
     await expect(page.locator("#sidetittel")).toHaveText("Endre økt");
+    await expect(page.getByLabel("Beskrivelse (valgfri)")).toHaveValue("Lunsjtur rundt kvartalet");
     await page.locator("#f-min").fill("35");
+    await page.getByLabel("Beskrivelse (valgfri)").fill("Gåtur med hunden");
     await page.getByRole("button", { name: "Lagre endringer" }).click();
     await expect(toast(page)).toHaveText("Endringen er lagret");
     await expect(page.locator(".okt", { hasText: "Gåtur" })).toContainText("35 min");
+    await expect(page.locator(".okt", { hasText: "Gåtur" })).toContainText("Gåtur med hunden");
 
     await page.locator(".okt", { hasText: "Gåtur" }).click();
     await page.getByRole("button", { name: "Slett økt" }).click();
