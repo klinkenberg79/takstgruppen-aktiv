@@ -1,0 +1,134 @@
+// Brukertester: slik en deltaker, en ekstern partner og en admin bruker appen.
+import { test, expect, loggInn, gaTil, toast, registrerOkt, BRUKER, PASSORD } from "./hjelp.mjs";
+
+test.describe("Innlogging", () => {
+  test("feil passord gir en forståelig feilmelding", async ({ page }) => {
+    await page.goto("./");
+    await page.getByLabel("E-post").fill(BRUKER.ansatt);
+    await page.getByLabel("Passord").fill("feil-passord");
+    await page.locator("#innskjema button[type=submit]").click();
+    await expect(page.locator("#i-feil")).toHaveText("Feil e-post eller passord.");
+  });
+
+  test("e-post uten tilgang kan ikke lage bruker", async ({ page }) => {
+    await page.goto("./");
+    await page.getByRole("button", { name: "Ny bruker" }).click();
+    await page.getByLabel("Fullt navn").fill("Uten Tilgang");
+    await page.getByLabel("E-post").fill("noen@uten-tilgang.test.takstgruppen.no");
+    await page.getByLabel("Passord").fill(PASSORD);
+    await page.locator("#innskjema button[type=submit]").click();
+    await expect(page.locator("#i-feil")).toContainText("har ikke tilgang");
+  });
+
+  test("innlogging og utlogging @pc", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    await expect(page.locator("nav.faner")).toBeVisible();
+    await gaTil(page, "profil");
+    await page.getByRole("button", { name: "Logg ut" }).click();
+    await expect(page.getByRole("heading", { name: "Logg inn" })).toBeVisible();
+  });
+});
+
+test.describe("Deltaker", () => {
+  test("melder seg på aksjonen og registrerer en økt med poeng", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    await expect(page.getByRole("heading", { name: "Bli med i Testaksjon (staging)" })).toBeVisible();
+    await page.getByRole("button", { name: "Meld meg på" }).click();
+    await expect(toast(page)).toHaveText("Du er påmeldt!");
+    await expect(page.getByRole("button", { name: "Meld meg på" })).toHaveCount(0);
+
+    await registrerOkt(page, { type: "lop", min: 45, km: 8, reisevei: true });
+    await expect(page.locator("#forhand")).toContainText("0 → 2");
+    await page.getByRole("button", { name: "Lagre økt" }).click();
+    await expect(toast(page)).toHaveText("Økt lagret · +2 poeng");
+
+    await expect(page.locator("#sidetittel")).toHaveText("Hjem");
+    await expect(page.getByRole("img", { name: "2 av 5 poeng i dag" })).toBeVisible();
+    const rad = page.locator(".okt", { hasText: "Løp" });
+    await expect(rad).toContainText("45 min");
+    await expect(rad).toContainText("Reisevei");
+  });
+
+  test("endrer og sletter en økt", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    await registrerOkt(page, { type: "gatur", min: 20 });
+    await page.getByRole("button", { name: "Lagre økt" }).click();
+    await expect(toast(page)).toContainText("Økt lagret");
+
+    await page.locator(".okt", { hasText: "Gåtur" }).click();
+    await expect(page.locator("#sidetittel")).toHaveText("Endre økt");
+    await page.locator("#f-min").fill("35");
+    await page.getByRole("button", { name: "Lagre endringer" }).click();
+    await expect(toast(page)).toHaveText("Endringen er lagret");
+    await expect(page.locator(".okt", { hasText: "Gåtur" })).toContainText("35 min");
+
+    await page.locator(".okt", { hasText: "Gåtur" }).click();
+    await page.getByRole("button", { name: "Slett økt" }).click();
+    await page.getByRole("button", { name: "Ja, slett" }).click();
+    await expect(toast(page)).toHaveText("Økten er slettet");
+    await expect(page.locator(".okt", { hasText: "Gåtur" })).toHaveCount(0);
+  });
+
+  test("ser kollegene i topplistene", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    await gaTil(page, "lister");
+    await page.getByRole("button", { name: "Mest tid" }).click();
+    const rader = page.locator("ol.rangering > li");
+    await expect(rader.first()).toContainText("Siri Kollega");
+    await expect(page.locator("ol.rangering")).toContainText("Kari Kollega");
+    await page.getByRole("button", { name: "Menn" }).click();
+    await expect(page.locator("ol.rangering")).not.toContainText("Kari Kollega");
+    await expect(page.locator("ol.rangering")).toContainText("Per Kollega");
+  });
+
+  test("vanlig deltaker ser ikke admin-verktøy", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    await gaTil(page, "profil");
+    await expect(page.getByRole("heading", { name: "Test Ansatt" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Koble til Strava" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Admin: tilgang" })).toHaveCount(0);
+  });
+});
+
+test.describe("Lag", () => {
+  test("ekstern partner lager eget lag, forlater det og blir med i et annet", async ({ page }) => {
+    await loggInn(page, BRUKER.partner);
+    await gaTil(page, "lag");
+    await expect(page.getByRole("heading", { name: "Du er ikke på et lag ennå" })).toBeVisible();
+    await page.getByLabel("Navn på laget", { exact: true }).fill("Partnerlaget");
+    await page.getByRole("button", { name: "Lag nytt lag" }).click();
+    await expect(toast(page)).toHaveText("Laget Partnerlaget er laget, og du er med");
+
+    const mittLag = page.locator("section", { hasText: "Ditt lag" });
+    await expect(mittLag.getByRole("heading", { name: "Partnerlaget" })).toBeVisible();
+    await expect(mittLag).toContainText("Test Partner");
+    await expect(mittLag).toContainText("Ekstern");
+
+    await page.getByRole("button", { name: "Forlat laget" }).click();
+    await expect(toast(page)).toHaveText("Du har forlatt laget");
+
+    await page.locator("ol.rangering > li", { hasText: "Testlaget" }).getByRole("button", { name: "Bli med" }).click();
+    await expect(toast(page)).toHaveText("Du er med på laget!");
+    await expect(page.locator("section", { hasText: "Ditt lag" }).getByRole("heading", { name: "Testlaget" })).toBeVisible();
+  });
+});
+
+test.describe("Admin", () => {
+  test("gir og fjerner tilgang for en ny partner", async ({ page }) => {
+    const epost = "ola@ny-partner.test.takstgruppen.as";
+    await loggInn(page, BRUKER.admin);
+    await gaTil(page, "profil");
+    await expect(page.getByRole("heading", { name: "Admin: tilgang" })).toBeVisible();
+    await page.locator("#a-epost").fill(epost);
+    await page.locator("#a-navn").fill("Ola Partner");
+    await page.locator("#a-firma").fill("Ny Partner AS");
+    await page.getByRole("button", { name: "Gi tilgang" }).click();
+    await expect(toast(page)).toHaveText(`${epost} har fått tilgang`);
+
+    const rad = page.locator(".adminliste li", { hasText: epost });
+    await expect(rad).toContainText("Ny Partner AS");
+    await rad.getByRole("button", { name: "Fjern" }).click();
+    await expect(toast(page)).toHaveText("Tilgangen er fjernet");
+    await expect(page.locator(".adminliste li", { hasText: epost })).toHaveCount(0);
+  });
+});

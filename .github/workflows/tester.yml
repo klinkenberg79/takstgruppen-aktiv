@@ -1,0 +1,62 @@
+name: Brukertester
+
+# Kjører brukertestene (Playwright) på hver PR mot en helt ny, tom
+# testdatabase inne i GitHub. Ingen hemmeligheter, ingen ekte data.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tester:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TEST_PASSORD: lokal-test-123
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.5.0
+
+      - name: Start lokal testdatabase
+        run: |
+          supabase start -x studio,imgproxy,vector,logflare,realtime,storage-api,edge-runtime,supavisor,postgres-meta,mailpit
+          supabase status -o env | sed -nE 's/^([A-Z_]+)="(.*)"$/LOKAL_\1=\2/p' >> "$GITHUB_ENV"
+
+      - name: Testbrukere og eksempeldata
+        run: |
+          psql "$LOKAL_DB_URL" -v ON_ERROR_STOP=1 -q -f tester/oppsett.sql
+          SUPABASE_URL="$LOKAL_API_URL" SUPABASE_SECRET_KEY="$LOKAL_SECRET_KEY" node tester/testbrukere.mjs
+          psql "$LOKAL_DB_URL" -v ON_ERROR_STOP=1 -q -f tester/oppsett.sql
+
+      - name: Installer Playwright
+        working-directory: tester
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+
+      - name: Kjør brukertestene
+        working-directory: tester
+        env:
+          SUPABASE_URL: ${{ env.LOKAL_API_URL }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ env.LOKAL_PUBLISHABLE_KEY }}
+        run: npx playwright test
+
+      - name: Lagre rapport og skjermbilder
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: testrapport
+          path: |
+            tester/rapport
+            tester/resultater
+          retention-days: 14
