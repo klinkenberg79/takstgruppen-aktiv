@@ -349,6 +349,8 @@ main[data-side="info"] h3:first-of-type { margin-top: 4px; }
 .kommskjema input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--kant); border-radius: 10px; font-size: 1rem; }
 .kommskjema .knapp { width: auto; padding: 10px 16px; font-size: .9rem; }
 #feed-flere { margin-top: 12px; }
+/* Feeden blar inne i kortet, så Hjem ikke blir så lang */
+#feed-liste { max-height: 560px; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--kant) transparent; }
 @media (min-width: 960px) {
   #feed-liste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; align-items: start; }
   .feed-post:nth-child(2) { border-top: 0; padding-top: 4px; }

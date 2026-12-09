@@ -393,7 +393,7 @@ function visHjem() {
 // Aktivitetsfeed med heiarop (på Hjem)
 // ---------------------------------------------------------------------
 const FEED_DAGER = 14;
-let feedAntall = 10;
+let feedAntall = 20;
 const aapneKomm = new Set();
 const TOMMEL = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11v9H4v-9zM7 11l4-7c1.7 0 2.6 1.2 2.2 2.8L12.6 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7"/></svg>`;
 const BOBLE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>`;
@@ -448,7 +448,7 @@ function tegnFeed() {
   const alle = feedOkter(), viste = alle.slice(0, feedAntall);
   boks.innerHTML = viste.length ? viste.map(feedPost).join("") + (alle.length > viste.length ? `<button type="button" class="knapp sek" id="feed-flere">Vis flere</button>` : "")
     : `<p class="dempet">Ingen økter de siste ${FEED_DAGER} dagene ennå.</p>`;
-  $("#feed-flere")?.addEventListener("click", () => { feedAntall += 10; tegnFeed(); });
+  $("#feed-flere")?.addEventListener("click", () => { feedAntall += 20; tegnFeed(); });
 }
 
 function kobleFeed() {
