@@ -102,7 +102,7 @@ test.describe("Deltaker", () => {
     await loggInn(page, BRUKER.ansatt);
     await gaTil(page, "profil");
     await expect(page.getByRole("heading", { name: "Test Ansatt" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Koble til Strava" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Connect with Strava" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Admin: tilgang" })).toHaveCount(0);
   });
 });

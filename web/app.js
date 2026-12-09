@@ -656,7 +656,7 @@ function visInfo() {
       <p class="dempet liten">Trykk <b>Registrer</b>, velg aktivitet, dag, starttid og hvor mange minutter du holdt på. Distanse er valgfritt, men trengs for kilometerlistene. Skriv gjerne en kort beskrivelse av økten. Kryss av for aktiv reisevei og sammen med noen hvis det passer. Du ser med en gang hvor mange poeng økten gir.</p>
       <p class="dempet liten">Du kan registrere økter inntil ${R.frist_dager} dager tilbake i tid. Trykk på en økt på Hjem for å endre eller slette den.</p>
       <h3>Fra Strava</h3>
-      <p class="dempet liten">Gå til <b>Profil</b> og trykk <b>Koble til Strava</b>. Etter det kommer nye økter inn av seg selv, og du kan trykke <b>Hent nå</b> hvis du ikke vil vente. Bare aktivitetstype, tid, distanse og navnet på økten lagres, aldri kart, GPS-spor eller puls.</p>
+      <p class="dempet liten">Gå til <b>Profil</b> og trykk <b>Connect with Strava</b>. Etter det kommer nye økter inn av seg selv, og du kan trykke <b>Hent nå</b> hvis du ikke vil vente. Bare aktivitetstype, tid, distanse og navnet på økten lagres, aldri kart, GPS-spor eller puls.</p>
       <p class="dempet liten">Strava-økter kan endres i appen, for eksempel for å krysse av for reisevei eller sammen. Har du registrert den samme økten både manuelt og via Strava, teller bare Strava-økten, så ingenting telles dobbelt.</p>
     </section>
 
@@ -709,7 +709,7 @@ async function visProfil() {
       ? `<div style="min-width:0"><h3>Strava</h3><div class="dempet liten">Koblet til. Nye økter kommer inn automatisk. <span id="strava-sist"></span></div></div>
         <span class="rad-knapper" style="flex:none;gap:14px"><button type="button" class="lenkeknapp" id="strava-hent">Hent nå</button><button type="button" class="lenkeknapp" id="strava-fra">Koble fra</button></span>`
       : `<div style="min-width:0"><h3>Strava</h3><div class="dempet liten">Hent øktene dine automatisk. Bare type, tid, distanse og navn lagres, ikke kart eller puls.</div></div>
-        <button type="button" class="knapp strava-knapp" id="strava">Koble til Strava</button>`}</section>
+        <button type="button" class="strava-knapp" id="strava" aria-label="Connect with Strava"><img src="bilder/strava-connect.svg" alt="Connect with Strava" width="193" height="39"></button>`}</section>
     <section class="kort"><div class="kort-tittel"><h2>Innstillinger</h2></div>
       <form id="profilskjema" style="gap:10px" novalidate>
         <div class="felt"><label for="p-navn">Navn</label><input id="p-navn" type="text" value="${esc(meg.navn)}"></div>
