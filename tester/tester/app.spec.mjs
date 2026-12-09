@@ -184,7 +184,77 @@ test.describe("Admin", () => {
   });
 });
 
+test.describe("Admin: aksjoner", () => {
+  test("oppretter, endrer og sletter en aksjon med bekreftelse", async ({ page }) => {
+    await loggInn(page, BRUKER.admin);
+    await gaTil(page, "profil");
+    const kort = page.locator("section", { has: page.getByRole("heading", { name: "Admin: aksjoner" }) });
+    await expect(kort).toBeVisible();
+
+    // Opprett
+    await kort.locator("#k-navn").fill("Prøveaksjon");
+    await kort.locator("#k-start").fill("2099-04-15");
+    await kort.locator("#k-slutt").fill("2099-05-26");
+    await kort.getByRole("button", { name: "Opprett aksjon" }).click();
+    await expect(toast(page)).toHaveText("Prøveaksjon er opprettet");
+    const rad = navn => kort.locator(".adminliste li", { hasText: navn });
+    await expect(rad("Prøveaksjon")).toBeVisible();
+
+    // Endre navn og datoer
+    await rad("Prøveaksjon").getByRole("button", { name: "Endre" }).click();
+    await expect(kort.locator("#k-navn")).toHaveValue("Prøveaksjon");
+    await kort.locator("#k-navn").fill("Prøveaksjon høst");
+    await kort.locator("#k-start").fill("2099-09-15");
+    await kort.locator("#k-slutt").fill("2099-10-26");
+    await kort.getByRole("button", { name: "Lagre endringer" }).click();
+    await expect(toast(page)).toHaveText("Prøveaksjon høst er lagret");
+    await expect(rad("Prøveaksjon høst")).toContainText("2099");
+    await expect(kort.getByRole("button", { name: "Opprett aksjon" })).toBeVisible();
+
+    // Et lag i aksjonen, så vi ser at det slettes med
+    const lagFeil = await page.evaluate(async () => {
+      const a = S.aksjoner.find(x => x.navn === "Prøveaksjon høst");
+      const { error } = await sb.from("lag").insert({ aksjon_id: a.id, navn: "Prøvelaget", opprettet_av: S.uid });
+      return error?.message || null;
+    });
+    expect(lagFeil).toBeNull();
+
+    // Slett: først Avbryt, så Ja
+    await rad("Prøveaksjon høst").getByRole("button", { name: "Slett" }).click();
+    await expect(kort.locator(".bekreft")).toContainText("1 lag og 0 påmeldinger");
+    await kort.getByRole("button", { name: "Avbryt" }).click();
+    await expect(kort.locator(".bekreft")).toHaveCount(0);
+    await expect(rad("Prøveaksjon høst")).toBeVisible();
+
+    await rad("Prøveaksjon høst").getByRole("button", { name: "Slett" }).click();
+    await kort.getByRole("button", { name: "Ja, slett aksjonen" }).click();
+    await expect(toast(page)).toHaveText("Prøveaksjon høst er slettet");
+    await expect(rad("Prøveaksjon")).toHaveCount(0);
+    const lagIgjen = await page.evaluate(async () =>
+      (await sb.from("lag").select("id").eq("navn", "Prøvelaget")).data.length);
+    expect(lagIgjen).toBe(0);
+    // Aksjonen som pågår er urørt
+    await expect(rad("Testaksjon (staging)")).toBeVisible();
+  });
+});
+
 test.describe("Tilganger", () => {
+  test("vanlig deltaker kan ikke endre eller slette aksjoner", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    await gaTil(page, "profil");
+    await expect(page.getByRole("heading", { name: "Admin: aksjoner" })).toHaveCount(0);
+    const svar = await page.evaluate(async () => {
+      const id = S.aksjon.id;
+      const endre = await sb.from("aksjoner").update({ navn: "Hacket" }).eq("id", id).select();
+      const slett = await sb.from("aksjoner").delete().eq("id", id).select();
+      const { data } = await sb.from("aksjoner").select("navn").eq("id", id).single();
+      return { endret: endre.data?.length ?? 0, slettet: slett.data?.length ?? 0, navn: data?.navn };
+    });
+    expect(svar.endret).toBe(0);
+    expect(svar.slettet).toBe(0);
+    expect(svar.navn).toBe("Testaksjon (staging)");
+  });
+
   test("vanlig deltaker kan ikke flytte andre mellom lag", async ({ page }) => {
     await loggInn(page, BRUKER.ansatt);
     await gaTil(page, "profil");

@@ -825,12 +825,15 @@ async function visAdmin() {
       <ul class="adminliste" style="margin-top:12px">${(eposter.data || []).map(e => `<li><span>${esc(e.epost)}<span class="dempet"> · ${esc(e.navn || "")}${e.firma ? ", " + esc(e.firma) : ""}</span></span>
         <button type="button" class="lenkeknapp" data-fjern="${esc(e.epost)}">Fjern</button></li>`).join("") || `<li class="dempet">Ingen enkeltadresser ennå.</li>`}</ul></section>
     <section class="kort"><div class="kort-tittel"><h2>Admin: aksjoner</h2></div>
-      <ul class="adminliste">${S.aksjoner.map(a => `<li><span>${esc(a.navn)}</span><span class="dempet tall">${esc(langDato(a.startdato))} – ${esc(langDato(a.sluttdato))}</span></li>`).join("") || `<li class="dempet">Ingen aksjoner.</li>`}</ul>
+      <ul class="adminliste" id="aksjonsliste">${S.aksjoner.map(a => `<li data-aksjon="${a.id}"><span>${esc(a.navn)}<span class="dempet tall"> · ${esc(langDato(a.startdato))} – ${esc(langDato(a.sluttdato))}</span></span>
+        <span class="rad-knapper" style="flex:none"><button type="button" class="lenkeknapp" data-endre-aksjon="${a.id}">Endre</button><button type="button" class="lenkeknapp" style="color:var(--feil)" data-slett-aksjon="${a.id}">Slett</button></span></li>`).join("") || `<li class="dempet">Ingen aksjoner.</li>`}</ul>
+      <div id="aksjonbekreft"></div>
       <form id="nyaksjon" novalidate style="gap:10px;margin-top:12px">
-        <div class="felt"><label for="k-navn">Ny aksjon</label><input id="k-navn" type="text" placeholder="F.eks. Testaksjon"></div>
+        <div class="felt"><label for="k-navn" id="k-tittel">Ny aksjon</label><input id="k-navn" type="text" placeholder="F.eks. Testaksjon"></div>
         <div class="rad2"><div class="felt"><label for="k-start">Start</label><input id="k-start" type="date" value="${IDAG}"></div>
         <div class="felt"><label for="k-slutt">Slutt</label><input id="k-slutt" type="date" value="${leggTil(IDAG, 41)}"></div></div>
-        <button type="submit" class="knapp sek">Opprett aksjon</button></form></section>
+        <div class="knapper"><button type="submit" class="knapp sek" id="k-lagre">Opprett aksjon</button>
+        <button type="button" class="knapp sek" id="k-avbryt" hidden>Avbryt</button></div></form></section>
     ${adminLagHtml()}
     <section class="kort"><div class="kort-tittel"><h2>Admin: Strava</h2></div>
       <p class="dempet liten" style="margin:0 0 10px" id="webhook-tekst">Sjekker automatisk henting …</p>
@@ -853,15 +856,7 @@ async function visAdmin() {
     visToast("Tilgangen er fjernet"); visProfil();
   }));
   kobleAdminLag();
-  $("#nyaksjon").addEventListener("submit", async e => {
-    e.preventDefault();
-    const navn = $("#k-navn").value.trim(), startdato = $("#k-start").value, sluttdato = $("#k-slutt").value;
-    if (!navn || !startdato || !sluttdato) return visToast("Fyll inn navn, start og slutt.");
-    if (sluttdato < startdato) return visToast("Slutt må være etter start.");
-    const { error } = await sb.from("aksjoner").insert({ navn, startdato, sluttdato });
-    if (error) return visToast(norskFeil(error));
-    visToast(`${navn} er opprettet`); location.reload();
-  });
+  kobleAdminAksjoner();
   const visWebhook = r => {
     $("#webhook-tekst").textContent = r.aktiv
       ? "Automatisk henting er på. Strava sier fra når noen lagrer, endrer eller sletter en økt."
@@ -882,6 +877,69 @@ async function visAdmin() {
   };
   document.querySelectorAll("[data-godkjenn]").forEach(b => b.addEventListener("click", () => vurder(Number(b.dataset.godkjenn), true)));
   document.querySelectorAll("[data-avvis]").forEach(b => b.addEventListener("click", () => vurder(Number(b.dataset.avvis), false)));
+}
+
+// Admin: opprett, endre og slett aksjoner. Databasen (RLS) lar bare admin
+// skrive i aksjoner. Sletting tar med lagene, lagmedlemskapene og påmeldingene
+// til aksjonen (on delete cascade), men øktene blir liggende.
+function kobleAdminAksjoner() {
+  let endrerId = null;
+  const skjema = $("#nyaksjon");
+  const nullstill = () => {
+    endrerId = null; skjema.reset();
+    $("#k-start").value = IDAG; $("#k-slutt").value = leggTil(IDAG, 41);
+    $("#k-tittel").textContent = "Ny aksjon"; $("#k-lagre").textContent = "Opprett aksjon"; $("#k-avbryt").hidden = true;
+  };
+  // Last alt på nytt, så toppfeltet og alle sider viser riktig aksjon.
+  const ferdig = async melding => {
+    try { await lastData(); } catch (e) { visToast(norskFeil(e)); }
+    byggSkall(); visSide("profil"); visToast(melding);
+  };
+  document.querySelectorAll("[data-endre-aksjon]").forEach(b => b.addEventListener("click", () => {
+    const a = S.aksjoner.find(x => x.id === Number(b.dataset.endreAksjon));
+    if (!a) return;
+    $("#aksjonbekreft").innerHTML = "";
+    endrerId = a.id;
+    $("#k-navn").value = a.navn; $("#k-start").value = a.startdato; $("#k-slutt").value = a.sluttdato;
+    $("#k-tittel").textContent = `Endre ${a.navn}`; $("#k-lagre").textContent = "Lagre endringer"; $("#k-avbryt").hidden = false;
+    $("#k-navn").focus();
+  }));
+  $("#k-avbryt").addEventListener("click", nullstill);
+  skjema.addEventListener("submit", async e => {
+    e.preventDefault();
+    const navn = $("#k-navn").value.trim(), startdato = $("#k-start").value, sluttdato = $("#k-slutt").value;
+    if (!navn || !startdato || !sluttdato) return visToast("Fyll inn navn, start og slutt.");
+    if (sluttdato < startdato) return visToast("Slutt må være etter start.");
+    if (endrerId) {
+      const { data, error } = await sb.from("aksjoner").update({ navn, startdato, sluttdato }).eq("id", endrerId).select("id");
+      if (error) return visToast(norskFeil(error));
+      if (!data?.length) return visToast("Aksjonen kunne ikke endres. Bare admin kan endre aksjoner.");
+      return ferdig(`${navn} er lagret`);
+    }
+    const { error } = await sb.from("aksjoner").insert({ navn, startdato, sluttdato });
+    if (error) return visToast(norskFeil(error));
+    ferdig(`${navn} er opprettet`);
+  });
+  document.querySelectorAll("[data-slett-aksjon]").forEach(b => b.addEventListener("click", async () => {
+    const a = S.aksjoner.find(x => x.id === Number(b.dataset.slettAksjon));
+    if (!a) return;
+    nullstill();
+    const boks = $("#aksjonbekreft");
+    boks.innerHTML = `<p class="dempet liten" style="margin:10px 0">Sjekker hva som hører til ${esc(a.navn)} …</p>`;
+    const tell = tabell => sb.from(tabell).select("aksjon_id", { count: "exact", head: true }).eq("aksjon_id", a.id);
+    const [lag, pameldte] = await Promise.all([tell("lag"), tell("aksjonsdeltakere")]);
+    const antall = (n, en, flere) => `${n ?? 0} ${n === 1 ? en : flere}`;
+    boks.innerHTML = `<div class="bekreft" style="margin-top:10px"><span>Vil du slette <b>${esc(a.navn)}</b>? ${antall(lag.count, "lag", "lag")} og ${antall(pameldte.count, "påmelding", "påmeldinger")} slettes sammen med aksjonen, og aksjonspoengene forsvinner. Øktene blir liggende og teller fortsatt i helårslistene. Dette kan ikke angres.</span>
+      <div class="knapper"><button type="button" class="knapp fare" id="jaslettaksjon">Ja, slett aksjonen</button><button type="button" class="knapp sek" id="neislettaksjon">Avbryt</button></div></div>`;
+    $("#neislettaksjon").addEventListener("click", () => { boks.innerHTML = ""; });
+    $("#jaslettaksjon").addEventListener("click", async () => {
+      $("#jaslettaksjon").disabled = true;
+      const { data, error } = await sb.from("aksjoner").delete().eq("id", a.id).select("id");
+      if (error) { $("#jaslettaksjon").disabled = false; return visToast(norskFeil(error)); }
+      if (!data?.length) return visToast("Aksjonen kunne ikke slettes. Bare admin kan slette aksjoner.");
+      ferdig(`${a.navn} er slettet`);
+    });
+  }));
 }
 
 // Admin: flytt deltakere inn i, ut av og mellom lag i aksjonen.
