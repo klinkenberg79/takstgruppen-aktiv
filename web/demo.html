@@ -146,6 +146,7 @@ main { display: flex; flex-direction: column; gap: 14px; padding-top: 6px; }
 .okt-ikon { width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; font-family: var(--font-tittel); font-weight: 700; font-size: .78rem; }
 .okt-navn { font-weight: 600; }
 .okt-meta { font-size: .8rem; color: var(--dempet); }
+.okt-beskrivelse { display: block; font-size: .85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .merkelapp { display: inline-block; font-size: .68rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-left: 4px; vertical-align: 1px; }
 .ml-rv { background: var(--primar-myk); color: var(--primar); }
 .ml-sm { background: var(--energi-myk); color: var(--energi); }
@@ -500,15 +501,15 @@ function byggTestokter(personer) {
 // Mine eksempeløkter de siste dagene, så Hjem-siden ikke er tom første gang.
 function standardEgneOkter() {
   const e = [];
-  const leggTilOkt = (n, type, start, min, km, rv, sm, kilde) => e.push({ id: lagret.nesteId++, pid: MEG, type, dato: leggTil(IDAG, -n), start, min, km, rv, sm, kilde });
+  const leggTilOkt = (n, type, start, min, km, rv, sm, kilde, notat = "") => e.push({ id: lagret.nesteId++, pid: MEG, type, dato: leggTil(IDAG, -n), start, min, km, rv, sm, kilde, notat });
   for (let n = dagerMellom(AKSJON.start, IDAG); n >= 1; n--) {
     const helg = fraIso(leggTil(IDAG, -n)).getDay() % 6 === 0;
     if (n % 5 === 3) continue;
-    if (!helg) leggTilOkt(n, "sykkel", "07:40", 24 + (n * 7) % 15, 8.4, true, n % 4 === 0, "strava");
-    if (n % 3 === 0) leggTilOkt(n, helg ? "fjelltur" : "styrke", helg ? "11:00" : "18:30", 40 + (n * 11) % 50, helg ? 6.2 : null, false, n % 2 === 0, "manuell");
-    else if (n % 2 === 0) leggTilOkt(n, "gatur", "12:10", 20, 1.8, false, true, "manuell");
+    if (!helg) leggTilOkt(n, "sykkel", "07:40", 24 + (n * 7) % 15, 8.4, true, n % 4 === 0, "strava", "Morgensykling til jobben");
+    if (n % 3 === 0) leggTilOkt(n, helg ? "fjelltur" : "styrke", helg ? "11:00" : "18:30", 40 + (n * 11) % 50, helg ? 6.2 : null, false, n % 2 === 0, "manuell", helg ? "Tur til toppen med familien" : "");
+    else if (n % 2 === 0) leggTilOkt(n, "gatur", "12:10", 20, 1.8, false, true, "manuell", "Lunsjtur med kollegaer");
   }
-  leggTilOkt(0, "sykkel", "07:45", 26, 8.4, true, false, "strava");
+  leggTilOkt(0, "sykkel", "07:45", 26, 8.4, true, false, "strava", "Morgensykling til jobben");
   return e;
 }
 if (!lagret.egne.length && !lagret.initiert) { lagret.egne = standardEgneOkter(); lagret.initiert = true; skrivLagret(); }
@@ -695,6 +696,7 @@ function oktRad(o) {
   return `<button type="button" class="okt" data-id="${o.id}">
     <span class="okt-ikon" style="background:color-mix(in srgb, ${GRUPPEFARGE[t.gruppe]} 16%, transparent);color:${GRUPPEFARGE[t.gruppe]}">${t.kort}</span>
     <span style="min-width:0"><span class="okt-navn">${esc(t.navn)}</span>${o.rv ? '<span class="merkelapp ml-rv">Reisevei</span>' : ""}${o.sm ? '<span class="merkelapp ml-sm">Sammen</span>' : ""}${o.kilde === "strava" ? '<span class="merkelapp ml-strava">Strava</span>' : ""}
+      ${o.notat ? `<span class="okt-beskrivelse">${esc(o.notat)}</span>` : ""}
       <span class="okt-meta" style="display:block">${esc(pentDato(o.dato))} kl. ${esc(o.start)}</span></span>
     <span class="okt-hoyre tall"><b>${tid(o.min)}</b>${o.km ? kmTekst(o.km) : ""}</span>
   </button>`;
@@ -703,7 +705,7 @@ function oktRad(o) {
 function visRegistrer() {
   const o = redigerId ? lagret.egne.find(x => x.id === redigerId) : null;
   const naa = new Date();
-  const v = o || { type: "gatur", dato: IDAG, start: `${pad(naa.getHours())}:${pad(naa.getMinutes())}`, min: 30, km: null, rv: false, sm: false };
+  const v = o || { type: "gatur", dato: IDAG, start: `${pad(naa.getHours())}:${pad(naa.getMinutes())}`, min: 30, km: null, rv: false, sm: false, notat: "" };
   const datoer = [0, 1, 2, 3].map(n => leggTil(IDAG, -n));
 
   $("#innhold").innerHTML = `
@@ -720,6 +722,7 @@ function visRegistrer() {
         <div class="felt"><label for="f-min">Varighet (min)</label><input id="f-min" type="number" inputmode="numeric" min="10" max="1440" step="1" value="${v.min}" required></div>
       </div>
       <div class="felt"><label for="f-km">Distanse (km, valgfri)</label><input id="f-km" type="number" inputmode="decimal" min="0" step="0.1" value="${v.km ?? ""}" placeholder="F.eks. 5,2"></div>
+      <div class="felt"><label for="f-notat">Beskrivelse (valgfri)</label><input id="f-notat" type="text" maxlength="200" autocomplete="off" value="${esc(v.notat || "")}" placeholder="F.eks. Morgentur rundt vannet"></div>
       <label class="bryter" for="f-rv"><span>Aktiv reisevei<small>Til eller fra jobb, kunde, butikk eller trening</small></span><input id="f-rv" type="checkbox" ${v.rv ? "checked" : ""}></label>
       <label class="bryter" for="f-sm"><span>Sammen med noen<small>Kollega, partner, eller et gående møte</small></span><input id="f-sm" type="checkbox" ${v.sm ? "checked" : ""}></label>
       <div class="forhand" id="forhand" aria-live="polite"></div>
@@ -740,6 +743,7 @@ function visRegistrer() {
     min: Math.round(Number($("#f-min").value)),
     km: $("#f-km").value === "" ? null : Math.round(Number($("#f-km").value.replace(",", ".")) * 10) / 10,
     rv: $("#f-rv").checked, sm: $("#f-sm").checked,
+    notat: $("#f-notat").value.trim().slice(0, 200),
   });
   const oppdaterForhand = () => {
     const ny = les();
@@ -928,7 +932,7 @@ function visInfo() {
     <section class="kort">
       <h2>Registrere økter</h2>
       <h3>Manuelt</h3>
-      <p class="dempet liten">Trykk <b>Registrer</b>, velg aktivitet, dag, starttid og hvor mange minutter du holdt på. Distanse er valgfritt, men trengs for kilometerlistene. Kryss av for aktiv reisevei og sammen med noen hvis det passer. Du ser med en gang hvor mange poeng økten gir.</p>
+      <p class="dempet liten">Trykk <b>Registrer</b>, velg aktivitet, dag, starttid og hvor mange minutter du holdt på. Distanse er valgfritt, men trengs for kilometerlistene. Skriv gjerne en kort beskrivelse av økten. Kryss av for aktiv reisevei og sammen med noen hvis det passer. Du ser med en gang hvor mange poeng økten gir.</p>
       <p class="dempet liten">Du kan registrere økter inntil ${R.frist_dager} dager tilbake i tid. Trykk på en økt på Hjem for å endre eller slette den.</p>
       <h3>Fra Strava</h3>
       <p class="dempet liten">Gå til <b>Profil</b> og trykk <b>Koble til Strava</b>. Etter det kommer nye økter inn av seg selv, og du kan trykke <b>Hent nå</b> hvis du ikke vil vente. Bare aktivitetstype, tid, distanse og navnet på økten lagres, aldri kart, GPS-spor eller puls.</p>

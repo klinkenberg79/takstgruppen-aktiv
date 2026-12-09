@@ -93,7 +93,7 @@ async function lastData() {
 
   const fra = S.aksjon && S.aksjon.startdato < AARSTART ? S.aksjon.startdato : AARSTART;
   const [okter, lag, medlemmer, pameldte] = await Promise.all([
-    hentAlle("aktiviteter", "id, deltaker_id, kilde, type_kode, start, dato, varighet_min, distanse_km, aktiv_reisevei, sammen, flagget",
+    hentAlle("aktiviteter", "id, deltaker_id, kilde, type_kode, start, dato, varighet_min, distanse_km, aktiv_reisevei, sammen, notat, flagget",
       q => q.gte("dato", fra).order("id")),
     S.aksjon ? hentAlle("lag", "id, navn, opprettet_av", q => q.eq("aksjon_id", S.aksjon.id).order("id")) : [],
     S.aksjon ? hentAlle("lagmedlemmer", "deltaker_id, lag_id", q => q.eq("aksjon_id", S.aksjon.id)) : [],
@@ -102,7 +102,7 @@ async function lastData() {
   S.okter = okter.map(o => { const t = new Date(o.start);
     return { id: o.id, pid: o.deltaker_id, kilde: o.kilde, type: o.type_kode, dato: o.dato, start: `${pad(t.getHours())}:${pad(t.getMinutes())}`,
       t0: t.getTime(), t1: t.getTime() + o.varighet_min * 6e4, min: o.varighet_min, km: o.distanse_km === null ? null : Number(o.distanse_km),
-      rv: o.aktiv_reisevei, sm: o.sammen, flagget: o.flagget }; });
+      rv: o.aktiv_reisevei, sm: o.sammen, notat: o.notat || "", flagget: o.flagget }; });
   S.lag = lag;
   S.lagAv = new Map(medlemmer.map(m => [m.deltaker_id, m.lag_id]));
   S.pameldt = new Set(pameldte.map(p => p.deltaker_id));
@@ -292,6 +292,7 @@ function oktRad(o) {
   return `<button type="button" class="okt" data-id="${o.id}">
     <span class="okt-ikon" style="background:color-mix(in srgb, ${GRUPPEFARGE[t.gruppe]} 16%, transparent);color:${GRUPPEFARGE[t.gruppe]}">${esc(t.kort)}</span>
     <span style="min-width:0"><span class="okt-navn">${esc(t.navn)}</span>${o.rv ? '<span class="merkelapp ml-rv">Reisevei</span>' : ""}${o.sm ? '<span class="merkelapp ml-sm">Sammen</span>' : ""}${o.kilde === "strava" ? '<span class="merkelapp ml-strava">Strava</span>' : ""}
+      ${o.notat ? `<span class="okt-beskrivelse">${esc(o.notat)}</span>` : ""}
       <span class="okt-meta" style="display:block">${esc(pentDato(o.dato))} kl. ${esc(o.start)}</span></span>
     <span class="okt-hoyre tall"><b>${tid(o.min)}</b>${o.km ? kmTekst(o.km) : ""}</span></button>`;
 }
@@ -371,7 +372,7 @@ function visHjem() {
 function visRegistrer() {
   const o = redigerId ? S.okter.find(x => x.id === redigerId) : null;
   const naa = new Date();
-  const v = o || { type: S.typer[0]?.kode, dato: IDAG, start: `${pad(naa.getHours())}:${pad(naa.getMinutes())}`, min: 30, km: null, rv: false, sm: false };
+  const v = o || { type: S.typer[0]?.kode, dato: IDAG, start: `${pad(naa.getHours())}:${pad(naa.getMinutes())}`, min: 30, km: null, rv: false, sm: false, notat: "" };
   const datoer = Array.from({ length: fristDager() + 1 }, (_, n) => leggTil(IDAG, -n));
   if (o && !datoer.includes(o.dato)) datoer.push(o.dato);
   const typer = S.typer.filter(t => t.aktiv || t.kode === v.type);
@@ -390,6 +391,7 @@ function visRegistrer() {
         <div class="felt"><label for="f-min">Varighet (min)</label><input id="f-min" type="number" inputmode="numeric" min="1" max="1440" step="1" value="${v.min}" required></div>
       </div>
       <div class="felt"><label for="f-km">Distanse (km, valgfri)</label><input id="f-km" type="number" inputmode="decimal" min="0" step="0.1" value="${v.km ?? ""}" placeholder="F.eks. 5,2"></div>
+      <div class="felt"><label for="f-notat">Beskrivelse (valgfri)</label><input id="f-notat" type="text" maxlength="200" autocomplete="off" value="${esc(v.notat || "")}" placeholder="F.eks. Morgentur rundt vannet"></div>
       <label class="bryter" for="f-rv"><span>Aktiv reisevei<small>Til eller fra jobb, kunde, butikk eller trening</small></span><input id="f-rv" type="checkbox" ${v.rv ? "checked" : ""}></label>
       <label class="bryter" for="f-sm"><span>Sammen med noen<small>Kollega, partner, eller et gående møte</small></span><input id="f-sm" type="checkbox" ${v.sm ? "checked" : ""}></label>
       <div class="forhand" id="forhand" aria-live="polite"></div>
@@ -410,6 +412,7 @@ function visRegistrer() {
     min: Math.round(Number($("#f-min").value)),
     km: $("#f-km").value === "" ? null : Math.round(Number(String($("#f-km").value).replace(",", ".")) * 10) / 10,
     rv: $("#f-rv").checked, sm: $("#f-sm").checked,
+    notat: $("#f-notat").value.trim().slice(0, 200),
   });
   const dagPoeng = liste => (dagspoeng(liste, false).get(S.uid + "|" + liste[0]?.dato) || { poeng: 0, min: 0 });
   const oppdaterForhand = () => {
@@ -437,7 +440,7 @@ function visRegistrer() {
     if (!Number.isFinite(ny.min) || ny.min < 1 || ny.min > 1440) return visFeil("Skriv inn varighet i minutter, mellom 1 og 1440.");
     if (ny.km !== null && (!Number.isFinite(ny.km) || ny.km < 0)) return visFeil("Distansen må være et tall, for eksempel 5,2.");
     const [y, m, d] = ny.dato.split("-").map(Number), [hh, mm] = ny.start.split(":").map(Number);
-    const rad = { type_kode: ny.type, start: new Date(y, m - 1, d, hh, mm).toISOString(), varighet_min: ny.min, distanse_km: ny.km, aktiv_reisevei: ny.rv, sammen: ny.sm };
+    const rad = { type_kode: ny.type, start: new Date(y, m - 1, d, hh, mm).toISOString(), varighet_min: ny.min, distanse_km: ny.km, aktiv_reisevei: ny.rv, sammen: ny.sm, notat: ny.notat || null };
     const fr = dagPoeng(gyldige(S.okter).filter(x => x.pid === S.uid && x.dato === ny.dato)).poeng;
     knapp.disabled = true; knapp.textContent = "Lagrer …";
     const { error } = o
@@ -650,7 +653,7 @@ function visInfo() {
     <section class="kort">
       <h2>Registrere økter</h2>
       <h3>Manuelt</h3>
-      <p class="dempet liten">Trykk <b>Registrer</b>, velg aktivitet, dag, starttid og hvor mange minutter du holdt på. Distanse er valgfritt, men trengs for kilometerlistene. Kryss av for aktiv reisevei og sammen med noen hvis det passer. Du ser med en gang hvor mange poeng økten gir.</p>
+      <p class="dempet liten">Trykk <b>Registrer</b>, velg aktivitet, dag, starttid og hvor mange minutter du holdt på. Distanse er valgfritt, men trengs for kilometerlistene. Skriv gjerne en kort beskrivelse av økten. Kryss av for aktiv reisevei og sammen med noen hvis det passer. Du ser med en gang hvor mange poeng økten gir.</p>
       <p class="dempet liten">Du kan registrere økter inntil ${R.frist_dager} dager tilbake i tid. Trykk på en økt på Hjem for å endre eller slette den.</p>
       <h3>Fra Strava</h3>
       <p class="dempet liten">Gå til <b>Profil</b> og trykk <b>Koble til Strava</b>. Etter det kommer nye økter inn av seg selv, og du kan trykke <b>Hent nå</b> hvis du ikke vil vente. Bare aktivitetstype, tid, distanse og navnet på økten lagres, aldri kart, GPS-spor eller puls.</p>
