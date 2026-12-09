@@ -831,6 +831,7 @@ async function visAdmin() {
         <div class="rad2"><div class="felt"><label for="k-start">Start</label><input id="k-start" type="date" value="${IDAG}"></div>
         <div class="felt"><label for="k-slutt">Slutt</label><input id="k-slutt" type="date" value="${leggTil(IDAG, 41)}"></div></div>
         <button type="submit" class="knapp sek">Opprett aksjon</button></form></section>
+    ${adminLagHtml()}
     <section class="kort"><div class="kort-tittel"><h2>Admin: Strava</h2></div>
       <p class="dempet liten" style="margin:0 0 10px" id="webhook-tekst">Sjekker automatisk henting …</p>
       <button type="button" class="knapp sek" id="webhook-knapp" hidden></button></section>
@@ -851,6 +852,7 @@ async function visAdmin() {
     if (error) return visToast(norskFeil(error));
     visToast("Tilgangen er fjernet"); visProfil();
   }));
+  kobleAdminLag();
   $("#nyaksjon").addEventListener("submit", async e => {
     e.preventDefault();
     const navn = $("#k-navn").value.trim(), startdato = $("#k-start").value, sluttdato = $("#k-slutt").value;
@@ -880,6 +882,50 @@ async function visAdmin() {
   };
   document.querySelectorAll("[data-godkjenn]").forEach(b => b.addEventListener("click", () => vurder(Number(b.dataset.godkjenn), true)));
   document.querySelectorAll("[data-avvis]").forEach(b => b.addEventListener("click", () => vurder(Number(b.dataset.avvis), false)));
+}
+
+// Admin: flytt deltakere inn i, ut av og mellom lag i aksjonen.
+// Databasen (RLS) lar bare admin endre andres lagmedlemskap.
+function adminLagHtml() {
+  if (!S.aksjon) return "";
+  const maksStr = S.regler.lag?.maks ?? 6;
+  const lagnavn = id => S.lag.find(l => l.id === id)?.navn;
+  const iLag = id => S.personer.filter(p => S.lagAv.get(p.id) === id).sort((a, b) => a.navn.localeCompare(b.navn, "nb"));
+  const utenLag = S.personer.filter(p => !S.lagAv.has(p.id)).sort((a, b) => a.navn.localeCompare(b.navn, "nb"));
+  const personer = S.personer.slice().sort((a, b) => a.navn.localeCompare(b.navn, "nb"));
+  const navneliste = liste => liste.map(p => esc(p.navn)).join(", ");
+  return `<section class="kort"><div class="kort-tittel"><h2>Admin: lag</h2><span class="dempet liten">${esc(S.aksjon.navn)}</span></div>
+      <p class="dempet liten" style="margin:0 0 10px">Flytt en deltaker inn i, ut av eller mellom lag. Fristen for lagbytte gjelder ikke for admin, men et lag kan ha maks ${maksStr} deltakere.</p>
+      <form id="flyttlag" novalidate style="gap:10px">
+        <div class="rad2"><div class="felt"><label for="l-person">Deltaker</label>
+          <select id="l-person"><option value="">Velg deltaker</option>${personer.map(p => `<option value="${esc(p.id)}">${esc(p.navn)} (${esc(lagnavn(S.lagAv.get(p.id)) || "uten lag")})</option>`).join("")}</select></div>
+        <div class="felt"><label for="l-lag">Til lag</label>
+          <select id="l-lag"><option value="">Uten lag (ta ut av laget)</option>${S.lag.map(l => `<option value="${l.id}">${esc(l.navn)} (${iLag(l.id).length} av ${maksStr})</option>`).join("")}</select></div></div>
+        <button type="submit" class="knapp sek">Flytt</button></form>
+      <ul class="adminliste" style="margin-top:12px">${S.lag.map(l => { const m = iLag(l.id);
+        return `<li><span>${esc(l.navn)}<span class="dempet"> · ${m.length} av ${maksStr}${m.length ? ": " + navneliste(m) : ""}</span></span></li>`; }).join("") || `<li class="dempet">Ingen lag ennå.</li>`}
+        ${utenLag.length ? `<li><span>Uten lag<span class="dempet"> · ${navneliste(utenLag)}</span></span></li>` : ""}</ul></section>`;
+}
+function kobleAdminLag() {
+  const skjema = $("#flyttlag");
+  if (!skjema) return;
+  // Når admin velger en deltaker, vises laget personen er på nå.
+  $("#l-person").addEventListener("change", e => { $("#l-lag").value = String(S.lagAv.get(e.target.value) ?? ""); });
+  skjema.addEventListener("submit", async e => {
+    e.preventDefault();
+    const pid = $("#l-person").value, nyttLag = $("#l-lag").value ? Number($("#l-lag").value) : null;
+    if (!pid) return visToast("Velg en deltaker.");
+    const navn = person(pid)?.navn || "Deltakeren", naa = S.lagAv.get(pid) ?? null;
+    const lagnavn = id => S.lag.find(l => l.id === id)?.navn;
+    if (nyttLag === naa) return visToast(naa ? `${navn} er allerede på ${lagnavn(naa)}` : `${navn} er ikke på noe lag`);
+    const q = sb.from("lagmedlemmer");
+    const { error } = nyttLag === null ? await q.delete().eq("aksjon_id", S.aksjon.id).eq("deltaker_id", pid)
+      : naa ? await q.update({ lag_id: nyttLag }).eq("aksjon_id", S.aksjon.id).eq("deltaker_id", pid)
+      : await q.insert({ aksjon_id: S.aksjon.id, deltaker_id: pid, lag_id: nyttLag });
+    if (error) return visToast(norskFeil(error));
+    await oppdater("profil");
+    visToast(nyttLag === null ? `${navn} er tatt ut av ${lagnavn(naa) || "laget"}` : `${navn} er flyttet til ${lagnavn(nyttLag)}`);
+  });
 }
 
 // ---------------------------------------------------------------------

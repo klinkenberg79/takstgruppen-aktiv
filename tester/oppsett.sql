@@ -65,6 +65,13 @@ select k.id, 'Testlaget', d.id
  where k.navn = 'Testaksjon (staging)' and d.epost = 'kari.kollega@test.takstgruppen.as'
 on conflict (aksjon_id, navn) do nothing;
 
+-- Et tomt lag som admin-testen flytter folk inn i og ut av.
+insert into public.lag (aksjon_id, navn, opprettet_av)
+select k.id, 'Flyttelaget', d.id
+  from public.aksjoner k, public.deltakere d
+ where k.navn = 'Testaksjon (staging)' and d.epost = 'test.admin@test.takstgruppen.as'
+on conflict (aksjon_id, navn) do nothing;
+
 insert into public.lagmedlemmer (aksjon_id, deltaker_id, lag_id)
 select l.aksjon_id, d.id, l.id
   from public.lag l

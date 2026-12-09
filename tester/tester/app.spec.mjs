@@ -148,4 +148,61 @@ test.describe("Admin", () => {
     await expect(toast(page)).toHaveText("Tilgangen er fjernet");
     await expect(page.locator(".adminliste li", { hasText: epost })).toHaveCount(0);
   });
+
+  test("flytter en deltaker mellom lag, ut av laget og inn igjen", async ({ page }) => {
+    await loggInn(page, BRUKER.admin);
+    await gaTil(page, "profil");
+    const kort = page.locator("section", { has: page.getByRole("heading", { name: "Admin: lag" }) });
+    await expect(kort).toBeVisible();
+    const flytt = async (navn, lag) => {
+      const velg = async (felt, tekst) => {
+        const verdi = await kort.getByLabel(felt).locator("option", { hasText: tekst }).first().getAttribute("value");
+        await kort.getByLabel(felt).selectOption(verdi);
+      };
+      await velg("Deltaker", navn);
+      await velg("Til lag", lag);
+      await kort.getByRole("button", { name: "Flytt" }).click();
+    };
+    const lagrad = navn => page.locator("section", { has: page.getByRole("heading", { name: "Admin: lag" }) })
+      .locator(".adminliste li", { hasText: new RegExp(`^${navn}`) });
+
+    // Mellom lag
+    await flytt("Per Kollega", "Flyttelaget");
+    await expect(toast(page)).toHaveText("Per Kollega er flyttet til Flyttelaget");
+    await expect(lagrad("Flyttelaget")).toContainText("Per Kollega");
+    await expect(lagrad("Testlaget")).not.toContainText("Per Kollega");
+
+    // Ut av laget
+    await flytt("Per Kollega", "Uten lag");
+    await expect(toast(page)).toHaveText("Per Kollega er tatt ut av Flyttelaget");
+    await expect(lagrad("Uten lag")).toContainText("Per Kollega");
+
+    // Inn igjen
+    await flytt("Per Kollega", "Testlaget");
+    await expect(toast(page)).toHaveText("Per Kollega er flyttet til Testlaget");
+    await expect(lagrad("Testlaget")).toContainText("Per Kollega");
+  });
+});
+
+test.describe("Tilganger", () => {
+  test("vanlig deltaker kan ikke flytte andre mellom lag", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    await gaTil(page, "profil");
+    await expect(page.getByRole("heading", { name: "Admin: lag" })).toHaveCount(0);
+    // Prøver direkte mot databasen, forbi appen.
+    const svar = await page.evaluate(async () => {
+      const per = S.personer.find(p => p.navn === "Per Kollega").id;
+      const lag = S.lag.find(l => l.navn === "Flyttelaget").id;
+      const foer = S.lagAv.get(per);
+      const flytt = await sb.from("lagmedlemmer").update({ lag_id: lag }).eq("aksjon_id", S.aksjon.id).eq("deltaker_id", per).select();
+      const fjern = await sb.from("lagmedlemmer").delete().eq("aksjon_id", S.aksjon.id).eq("deltaker_id", per).select();
+      const leggTil = await sb.from("lagmedlemmer").insert({ aksjon_id: S.aksjon.id, deltaker_id: S.personer.find(p => p.navn === "Test Admin").id, lag_id: lag });
+      const { data } = await sb.from("lagmedlemmer").select("lag_id").eq("aksjon_id", S.aksjon.id).eq("deltaker_id", per).single();
+      return { foer, etter: data?.lag_id, flyttet: flytt.data?.length ?? 0, fjernet: fjern.data?.length ?? 0, leggTilFeil: !!leggTil.error };
+    });
+    expect(svar.flyttet).toBe(0);
+    expect(svar.fjernet).toBe(0);
+    expect(svar.leggTilFeil).toBe(true);
+    expect(svar.etter).toBe(svar.foer);
+  });
 });
