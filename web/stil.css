@@ -327,7 +327,7 @@ main[data-side="info"] h3:first-of-type { margin-top: 4px; }
 /* ---------------------------------------------------------------------
    Aktivitetsfeed med heiarop (Hjem)
    --------------------------------------------------------------------- */
-.feed-post { padding: 14px 0; border-top: 1px solid var(--linje); }
+.feed-post { padding: 16px 0; border-top: 1px solid var(--kant); }
 .feed-post:first-child { border-top: 0; padding-top: 4px; }
 .feed-topp { display: flex; gap: 10px; align-items: center; }
 .feed-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--flate2); border: 1px solid var(--linje); color: var(--tekst); display: grid; place-items: center; font-family: var(--font-tittel); font-weight: 700; font-size: .78rem; flex: none; }
@@ -350,7 +350,7 @@ main[data-side="info"] h3:first-of-type { margin-top: 4px; }
 .kommskjema .knapp { width: auto; padding: 10px 16px; font-size: .9rem; }
 #feed-flere { margin-top: 12px; }
 @media (min-width: 960px) {
-  #feed-liste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; align-items: start; }
-  .feed-post:nth-child(2) { border-top: 0; padding-top: 4px; }
-  #feed-flere { grid-column: 1 / -1; justify-self: center; width: auto; padding-inline: 28px; }
+  /* Én økt per linje, med tydelig skille */
+  #feed-liste { display: flex; flex-direction: column; }
+  #feed-flere { align-self: center; width: auto; padding-inline: 28px; }
 }
