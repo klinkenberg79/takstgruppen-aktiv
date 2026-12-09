@@ -16,7 +16,7 @@ if [ "$REF" = "lokal" ]; then
   exit 0
 fi
 
-svar=$(jq -n --arg q "$tekst" '{query: $q}' | curl -sS -w '\n%{http_code}' -X POST \
+svar=$(jq -n --arg q "$tekst" '{query: $q, read_only: false}' | curl -sS -w '\n%{http_code}' -X POST \
   "https://api.supabase.com/v1/projects/$REF/database/query" \
   -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" -H "Content-Type: application/json" --data-binary @-)
 kode=$(tail -n1 <<< "$svar"); kropp=$(sed '$d' <<< "$svar")
