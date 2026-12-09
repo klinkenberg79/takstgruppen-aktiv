@@ -238,6 +238,46 @@ test.describe("Admin: aksjoner", () => {
   });
 });
 
+test.describe("Feed", () => {
+  test("heier på en kollega, kommenterer og sletter kommentaren @pc", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    const feed = page.locator("section.feed");
+    await expect(feed.getByRole("heading", { name: "Aktivitet i gjengen" })).toBeVisible();
+    const post = feed.locator(".feed-post", { hasText: "Sykla til jobben i regnværet" });
+    await expect(post).toContainText("Kari Kollega");
+    await expect(post).toContainText("Sterkt, Kari!");
+    await expect(post.locator(".heiere")).toHaveText("Per heier");
+    // Andres kommentarer kan ikke slettes av vanlige deltakere.
+    await expect(post.getByRole("button", { name: "Slett kommentaren" })).toHaveCount(0);
+
+    await post.getByRole("button", { name: "Gi heiarop" }).click();
+    await expect(post.getByRole("button", { name: "Fjern heiarop" })).toHaveAttribute("aria-pressed", "true");
+    await expect(post.locator(".heiere")).toHaveText("Du og Per heier");
+
+    await post.getByRole("button", { name: "Kommenter" }).click();
+    await post.getByLabel("Skriv en kommentar").fill("Godt jobba!");
+    await post.getByRole("button", { name: "Send" }).click();
+    await expect(post.locator(".feed-kommentarer")).toContainText("Du Godt jobba!");
+
+    // Heiarop og kommentar er lagret: last siden på nytt.
+    await page.reload();
+    const igjen = page.locator(".feed-post", { hasText: "Sykla til jobben i regnværet" });
+    await expect(igjen.locator(".heiere")).toHaveText("Du og Per heier");
+    await expect(igjen.locator(".feed-kommentarer")).toContainText("Godt jobba!");
+
+    await igjen.getByRole("button", { name: "Slett kommentaren" }).click();
+    await expect(igjen.locator(".feed-kommentarer")).not.toContainText("Godt jobba!");
+    await igjen.getByRole("button", { name: "Fjern heiarop" }).click();
+    await expect(igjen.locator(".heiere")).toHaveText("Per heier");
+  });
+
+  test("admin kan slette andres kommentarer", async ({ page }) => {
+    await loggInn(page, BRUKER.admin);
+    const post = page.locator(".feed-post", { hasText: "Sykla til jobben i regnværet" });
+    await expect(post.locator(".feed-kommentarer li", { hasText: "Sterkt, Kari!" }).getByRole("button", { name: "Slett kommentaren" })).toBeVisible();
+  });
+});
+
 test.describe("Tilganger", () => {
   test("vanlig deltaker kan ikke endre eller slette aksjoner", async ({ page }) => {
     await loggInn(page, BRUKER.ansatt);
@@ -274,5 +314,29 @@ test.describe("Tilganger", () => {
     expect(svar.fjernet).toBe(0);
     expect(svar.leggTilFeil).toBe(true);
     expect(svar.etter).toBe(svar.foer);
+  });
+
+  test("vanlig deltaker kan ikke slette andres kommentarer eller heie i andres navn", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    const svar = await page.evaluate(async () => {
+      const per = S.personer.find(p => p.navn === "Per Kollega").id;
+      const siri = S.personer.find(p => p.navn === "Siri Kollega").id;
+      const okt = feedOkter().find(o => o.notat === "Sykla til jobben i regnværet").id;
+      const komm = S.komm.get(okt).find(k => k.pid === siri).id;
+      const slettKomm = await sb.from("kommentarer").delete().eq("id", komm).select();
+      const slettHeia = await sb.from("heiarop").delete().eq("aktivitet_id", okt).eq("deltaker_id", per).select();
+      const falskHeia = await sb.from("heiarop").insert({ aktivitet_id: okt, deltaker_id: siri });
+      const falskKomm = await sb.from("kommentarer").insert({ aktivitet_id: okt, deltaker_id: per, tekst: "Ikke meg" });
+      const endre = await sb.from("kommentarer").update({ tekst: "Endret" }).eq("id", komm).select();
+      const { data } = await sb.from("kommentarer").select("tekst").eq("id", komm).single();
+      return { slettetKomm: slettKomm.data?.length ?? 0, slettetHeia: slettHeia.data?.length ?? 0,
+        falskHeiaFeil: !!falskHeia.error, falskKommFeil: !!falskKomm.error, endreFeil: !!endre.error || !endre.data?.length, tekst: data?.tekst };
+    });
+    expect(svar.slettetKomm).toBe(0);
+    expect(svar.slettetHeia).toBe(0);
+    expect(svar.falskHeiaFeil).toBe(true);
+    expect(svar.falskKommFeil).toBe(true);
+    expect(svar.endreFeil).toBe(true);
+    expect(svar.tekst).toBe("Sterkt, Kari!");
   });
 });

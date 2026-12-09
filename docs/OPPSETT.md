@@ -51,7 +51,8 @@ Da kan Claude legge inn filene og jobbe videre via pull requests som du godkjenn
 3. Lim inn hele innholdet i `supabase/migrations/20261130000001_grunnskjema.sql` og trykk **Run**. Du skal få «Success. No rows returned».
 4. Ny query: lim inn hele `supabase/seed.sql` og trykk **Run**.
 5. Ny query: lim inn hele `supabase/migrations/20261202000001_tilganger.sql` og trykk **Run**. Den gir innloggede brukere lov til å bruke tabellene.
-6. Kontroll: **Table Editor** skal vise 13 tabeller, og `aktivitetstyper` skal ha 15 rader.
+6. Ny query: lim inn hele `supabase/migrations/20261209000001_heiarop.sql` og trykk **Run**. Den lager heiarop og kommentarer til aktivitetsfeeden på Hjem. (Kjøres også i en database som allerede er i bruk, etter at endringen er tatt inn i main.)
+7. Kontroll: **Table Editor** skal vise 15 tabeller, og `aktivitetstyper` skal ha 15 rader.
 
 ### B3. Innlogging (e-post og passord)
 1. **Authentication** → **Sign In / Providers** → **Email**:

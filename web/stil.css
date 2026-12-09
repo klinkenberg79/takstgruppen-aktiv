@@ -323,3 +323,36 @@ main[data-side="info"] h3:first-of-type { margin-top: 4px; }
   main[data-side="info"] > * { break-inside: avoid; margin-bottom: 20px; }
   main[data-side="info"] > .info-intro { column-span: all; }
 }
+
+/* ---------------------------------------------------------------------
+   Aktivitetsfeed med heiarop (Hjem)
+   --------------------------------------------------------------------- */
+.feed-post { padding: 14px 0; border-top: 1px solid var(--linje); }
+.feed-post:first-child { border-top: 0; padding-top: 4px; }
+.feed-topp { display: flex; gap: 10px; align-items: center; }
+.feed-avatar { width: 36px; height: 36px; border-radius: 50%; background: var(--flate2); border: 1px solid var(--linje); color: var(--tekst); display: grid; place-items: center; font-family: var(--font-tittel); font-weight: 700; font-size: .78rem; flex: none; }
+.feed-okt { display: flex; gap: 10px; align-items: center; margin-top: 10px; }
+.feed-okt .okt-ikon { flex: none; }
+.feed-okt .tall { color: var(--dempet); font-size: .9rem; }
+.feed-tekst { margin: 8px 0 0; line-height: 1.45; overflow-wrap: anywhere; }
+.feed-handlinger { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.feed-handlinger svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.heia, .kommknapp, .heia-antall { display: inline-flex; align-items: center; gap: 6px; min-height: 36px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--linje); background: transparent; color: var(--dempet); font-weight: 600; font-size: .85rem; }
+.heia-antall { border-color: transparent; padding-inline: 4px; }
+.heia[aria-pressed="true"] { background: var(--primar); border-color: var(--primar); color: var(--flate); }
+.heia[aria-pressed="true"] svg { fill: currentColor; }
+.kommknapp[aria-expanded="true"] { color: var(--tekst); border-color: var(--dempet); }
+.heiere { margin-left: 2px; }
+.feed-kommentarer { list-style: none; margin: 10px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--linje); display: grid; gap: 6px; font-size: .9rem; line-height: 1.4; overflow-wrap: anywhere; }
+.lenkeknapp { background: none; border: 0; padding: 0 2px; color: var(--dempet); font-size: .78rem; text-decoration: underline; }
+.kommskjema { display: flex; flex-direction: row; gap: 8px; margin-top: 10px; }
+.kommskjema input { flex: 1; min-width: 0; padding: 10px 12px; border: 1px solid var(--kant); border-radius: 10px; font-size: 1rem; }
+.kommskjema .knapp { width: auto; padding: 10px 16px; font-size: .9rem; }
+#feed-flere { margin-top: 12px; }
+/* Feeden blar inne i kortet, så Hjem ikke blir så lang */
+#feed-liste { max-height: 560px; overflow-y: auto; overscroll-behavior: contain; padding-right: 6px; scrollbar-width: thin; scrollbar-color: var(--kant) transparent; }
+@media (min-width: 960px) {
+  #feed-liste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 32px; align-items: start; }
+  .feed-post:nth-child(2) { border-top: 0; padding-top: 4px; }
+  #feed-flere { grid-column: 1 / -1; justify-self: center; width: auto; padding-inline: 28px; }
+}

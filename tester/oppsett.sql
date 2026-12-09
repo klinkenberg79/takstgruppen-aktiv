@@ -98,3 +98,25 @@ select d.id, 'manuell', v.type, ((now() at time zone 'Europe/Oslo')::date - v.da
     ('siri.kollega@test.takstgruppen.as', 'golf',    3, 120,  6.0, false, true)
   ) v(epost, type, dager_siden, min, km, rv, sm)
   join public.deltakere d on d.epost = v.epost;
+
+-- 6) Feeden: en beskrivelse, et heiarop og en kommentar på Karis sykkeltur.
+--    (Heiarop og kommentarer forsvinner med øktene i punkt 3.)
+update public.aktiviteter a
+   set notat = 'Sykla til jobben i regnværet'
+  from public.deltakere d
+ where d.id = a.deltaker_id and d.epost = 'kari.kollega@test.takstgruppen.as' and a.type_kode = 'sykkel';
+
+insert into public.heiarop (aktivitet_id, deltaker_id)
+select a.id, p.id
+  from public.aktiviteter a
+  join public.deltakere k on k.id = a.deltaker_id and k.epost = 'kari.kollega@test.takstgruppen.as'
+  join public.deltakere p on p.epost = 'per.kollega@test.takstgruppen.as'
+ where a.type_kode = 'sykkel'
+on conflict do nothing;
+
+insert into public.kommentarer (aktivitet_id, deltaker_id, tekst)
+select a.id, s.id, 'Sterkt, Kari!'
+  from public.aktiviteter a
+  join public.deltakere k on k.id = a.deltaker_id and k.epost = 'kari.kollega@test.takstgruppen.as'
+  join public.deltakere s on s.epost = 'siri.kollega@test.takstgruppen.as'
+ where a.type_kode = 'sykkel';
