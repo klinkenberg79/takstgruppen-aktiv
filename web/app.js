@@ -614,7 +614,7 @@ async function visProfil() {
   $("#innhold").innerHTML = `
     <section class="kort"><div class="profilhode"><div class="avatar">${esc(initialer(meg.navn))}</div>
       <div style="min-width:0"><h2>${esc(meg.navn)}</h2>
-        <div class="dempet liten">Deltakernr. <span class="tall">${meg.deltakernummer}</span> · ${meg.type === "ekstern" ? "Ekstern" : "Ansatt"}${lagnavn ? " · " + esc(lagnavn) : ""}${meg.er_admin ? " · Admin" : ""}</div>
+        <div class="dempet liten">Deltakernr. <span class="tall">${meg.deltakernummer}</span> · ${meg.type === "ekstern" ? "Ekstern" : "Ansatt"}${lagnavn ? " · Lag " + esc(lagnavn) : ""}${meg.er_admin ? " · Admin" : ""}</div>
         <div class="dempet liten">${esc(meg.epost)}</div></div></div></section>
     <section class="kort"><div class="kort-tittel"><h2>Ukas merker</h2><span class="dempet liten">Til heder og ære</span></div>
       <div class="merker">${merker.map(m => `<div class="merke"><span class="medalje ${m.niva || ""}">${m.niva === "gull" ? "Gull" : m.niva === "solv" ? "Sølv" : `<span class="tall">${m.ant}/${m.solv}</span>`}</span>
