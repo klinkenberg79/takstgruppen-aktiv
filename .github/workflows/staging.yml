@@ -5,7 +5,8 @@ name: Staging-database
 # Når denne er ferdig, publiserer «Publiser til GitHub Pages» PR-en på /staging/.
 #
 # Rører aldri den ekte databasen. Krever GitHub-hemmelighetene
-# SUPABASE_ACCESS_TOKEN (finnes fra før) og STAGING_TEST_PASSORD.
+# STAGING_SUPABASE_ACCESS_TOKEN (eller SUPABASE_ACCESS_TOKEN hvis den når
+# staging-prosjektet) og STAGING_TEST_PASSORD.
 
 on:
   pull_request:
@@ -25,7 +26,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_ACCESS_TOKEN }}
       TEST_PASSORD: ${{ secrets.STAGING_TEST_PASSORD }}
       PROD_REF: qnjqiwihwtthjemrsfnc
     steps:
@@ -53,9 +54,13 @@ jobs:
         with:
           version: 3.5.0
 
+      - name: Sjekk tilgangen til staging-prosjektet
+        if: steps.ref.outputs.klar == 'true'
+        run: tester/sjekk-tilgang.sh "${{ steps.ref.outputs.ref }}"
+
       - name: Databaseendringer (migrasjoner og startdata)
         if: steps.ref.outputs.klar == 'true'
-        run: supabase db push --remote="${{ steps.ref.outputs.ref }}" --include-seed --yes
+        run: tester/migrer-staging.sh "${{ steps.ref.outputs.ref }}"
 
       - name: Edge Functions (uten Strava-nøkler)
         if: steps.ref.outputs.klar == 'true'

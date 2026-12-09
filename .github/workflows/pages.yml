@@ -147,10 +147,11 @@ jobs:
 
       - name: Nullstill testbrukerne på staging
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_ACCESS_TOKEN }}
           TEST_PASSORD: ${{ secrets.STAGING_TEST_PASSORD }}
         run: |
           ref=$(grep -oE 'https://[a-z0-9]+\.supabase\.co' staging/config.js | head -1 | sed -E 's#https://([a-z0-9]+)\.supabase\.co#\1#')
+          tester/sjekk-tilgang.sh "$ref"
           tester/nullstill-staging.sh "$ref"
 
       - name: Kjør brukertestene mot staging

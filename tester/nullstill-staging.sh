@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Nullstiller testbrukerne og eksempeldataene i STAGING-databasen.
 # Bruk: tester/nullstill-staging.sh <staging-prosjekt-ref>
-# Krever SUPABASE_ACCESS_TOKEN og TEST_PASSORD i miljøet, og Supabase CLI.
+# Krever SUPABASE_ACCESS_TOKEN og TEST_PASSORD i miljøet, og Supabase CLI (for nøkkelen).
 set -euo pipefail
 REF="$1"
 if [ "$REF" = "qnjqiwihwtthjemrsfnc" ]; then echo "::error::Dette er den ekte databasen. Stopper."; exit 1; fi
@@ -15,7 +15,7 @@ fi
 if [ -z "$hemmelig" ]; then echo "::error::Fant ikke staging-prosjektets hemmelige nøkkel."; exit 1; fi
 echo "::add-mask::$hemmelig"
 
-supabase db query --remote="$REF" --yes -f tester/oppsett.sql > /dev/null
+tester/sql.sh "$REF" tester/oppsett.sql
 SUPABASE_URL="https://$REF.supabase.co" SUPABASE_SECRET_KEY="$hemmelig" node tester/testbrukere.mjs
-supabase db query --remote="$REF" --yes -f tester/oppsett.sql > /dev/null
+tester/sql.sh "$REF" tester/oppsett.sql
 echo "Staging er nullstilt med testbrukere."
