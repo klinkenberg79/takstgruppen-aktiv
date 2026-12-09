@@ -59,6 +59,10 @@ Tabellene, testbrukerne og Edge Functions legges inn automatisk av GitHub. Du tr
 
 GitHub bruker den samme `SUPABASE_ACCESS_TOKEN` som allerede ligger der for Strava-funksjonene. Den virker for begge prosjektene fordi de er i samme Supabase-organisasjon.
 
+## Første prøvekjøring
+
+Staging ble prøvekjørt med en liten PR som bare endret denne siden, for å vise hele løypa: database, staging-side og brukertester.
+
 ## Når noe er rødt
 
 - Trykk **Details** ved det røde krysset på PR-en. Nederst på siden ligger **testrapport** med skjermbilder av hvert steg.
