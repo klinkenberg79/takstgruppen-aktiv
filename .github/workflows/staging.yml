@@ -55,7 +55,7 @@ jobs:
 
       - name: Databaseendringer (migrasjoner og startdata)
         if: steps.ref.outputs.klar == 'true'
-        run: supabase db push --remote="${{ steps.ref.outputs.ref }}" --include-seed --yes
+        run: tester/migrer-staging.sh "${{ steps.ref.outputs.ref }}"
 
       - name: Edge Functions (uten Strava-nøkler)
         if: steps.ref.outputs.klar == 'true'
