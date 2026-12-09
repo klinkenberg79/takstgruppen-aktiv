@@ -53,6 +53,19 @@ jobs:
         with:
           version: 3.5.0
 
+      - name: Sjekk tilgangen til staging-prosjektet
+        if: steps.ref.outputs.klar == 'true'
+        env:
+          REF: ${{ steps.ref.outputs.ref }}
+        run: |
+          for sti in "" "/api-keys" "/config/database/pooler" "/database/query/read-only" ; do
+            kode=$(curl -s -o /tmp/svar -w '%{http_code}' -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$REF$sti")
+            echo "GET /v1/projects/<ref>$sti -> $kode"
+          done
+          curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$REF" | jq '{region, organization_id, status}'
+          curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$REF/config/database/pooler" | jq '[.[]? | {db_host, pool_mode, database_type}]' || true
+          curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects" | jq '[.[] | {id, organization_id, region}]'
+
       - name: Databaseendringer (migrasjoner og startdata)
         if: steps.ref.outputs.klar == 'true'
         run: tester/migrer-staging.sh "${{ steps.ref.outputs.ref }}"
