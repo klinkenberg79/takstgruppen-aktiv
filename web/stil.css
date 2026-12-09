@@ -283,3 +283,40 @@ nav.faner button[data-side="registrer"][aria-current="page"] { color: var(--ener
 @media (min-width: 1400px) {
   main[data-side="hjem"] { grid-template-columns: 1.2fr 1fr; }
 }
+
+/* ---------------------------------------------------------------------
+   Info-siden («Slik virker appen»). Mobil: i-knapp øverst til høyre.
+   PC: eget punkt i sidemenyen.
+   --------------------------------------------------------------------- */
+.topp-hoyre { display: flex; align-items: center; gap: 8px; }
+.infoknapp { width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--linje); background: var(--flate); color: var(--dempet); display: grid; place-items: center; padding: 0; flex: none; }
+.infoknapp svg, nav.faner button[data-side="info"] svg { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.infoknapp svg { width: 20px; height: 20px; }
+.infoknapp[aria-current="page"] { color: var(--tekst); border-color: var(--primar); background: var(--primar-myk); }
+nav.faner button[data-side="info"] { display: none; }
+main[data-side="info"] p { margin: 0 0 10px; line-height: 1.5; }
+main[data-side="info"] h2 { margin-bottom: 10px; }
+main[data-side="info"] h3 { margin: 14px 0 4px; }
+main[data-side="info"] h3:first-of-type { margin-top: 4px; }
+.info-intro p { color: var(--tekst); }
+.steg { list-style: none; margin: 14px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.steg li { display: flex; gap: 12px; align-items: flex-start; }
+.steg li > span:last-child { display: flex; flex-direction: column; gap: 2px; font-size: .9rem; }
+.steg-nr { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--primar-myk); color: var(--tekst); font-weight: 700; font-size: .85rem; border: 1px solid var(--kant); }
+.infotabell { width: 100%; border-collapse: collapse; margin: 6px 0 12px; font-size: .9rem; }
+.infotabell th { text-align: left; font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; color: var(--dempet); padding: 6px 0; border-bottom: 1px solid var(--linje); }
+.infotabell td { padding: 8px 0; border-bottom: 1px solid var(--linje); vertical-align: top; }
+.infotabell th:not(:first-child), .infotabell td:not(:first-child) { text-align: right; width: 64px; }
+.infotabell td small { display: block; color: var(--dempet); font-size: .78rem; margin-top: 2px; }
+.info-maks { font-size: .9rem; }
+.eksempel { background: var(--dyp); border: 1px solid var(--linje); border-left: 3px solid var(--energi); border-radius: 10px; padding: 10px 12px; font-size: .88rem; line-height: 1.5; }
+.eksempel .etikett { display: block; margin-bottom: 2px; }
+.punkter { margin: 0 0 10px; padding-left: 18px; font-size: .88rem; line-height: 1.5; color: var(--dempet); display: flex; flex-direction: column; gap: 4px; }
+.punkter b { color: var(--tekst); }
+@media (min-width: 960px) {
+  .infoknapp { display: none; }
+  nav.faner button[data-side="info"] { display: flex; margin-top: 14px; }
+  main[data-side="info"] { display: block; columns: 2; column-gap: 20px; max-width: 1100px; }
+  main[data-side="info"] > * { break-inside: avoid; margin-bottom: 20px; }
+  main[data-side="info"] > .info-intro { column-span: all; }
+}

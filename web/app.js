@@ -246,7 +246,7 @@ function visInnlogging(melding) {
 // ---------------------------------------------------------------------
 // Appskall
 // ---------------------------------------------------------------------
-const SIDETITLER = { hjem: "Hjem", registrer: "Registrer økt", lag: "Lag", lister: "Lister", profil: "Profil" };
+const SIDETITLER = { hjem: "Hjem", registrer: "Registrer økt", lag: "Lag", lister: "Lister", profil: "Profil", info: "Om appen" };
 function byggSkall() {
   const chip = S.aksjon ? (aksjonAktiv() ? `${S.aksjon.navn} · dag ${dagerMellom(S.aksjon.startdato, IDAG) + 1} av ${dagerMellom(S.aksjon.startdato, S.aksjon.sluttdato) + 1}`
     : IDAG < S.aksjon.startdato ? `${S.aksjon.navn} starter ${langDato(S.aksjon.startdato)}` : `${S.aksjon.navn} er ferdig`) : "Ingen aksjon";
@@ -254,7 +254,7 @@ function byggSkall() {
     <header class="topp"><div>
       <img class="logo" src="bilder/logo-lys.webp" width="640" height="397" alt="Takstgruppen Aktiv">
       <h1 id="sidetittel">Hjem</h1></div>
-      <span class="aksjonchip">${esc(chip)}</span></header>
+      <span class="topp-hoyre"><span class="aksjonchip">${esc(chip)}</span><button type="button" class="infoknapp" data-side="info" aria-label="Info om appen"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg></button></span></header>
     <main id="innhold" aria-live="polite"></main></div>
   <nav class="faner" aria-label="Hovedmeny"><div class="indre">
     <img class="sidemerke" src="bilder/logo-lys.webp" width="640" height="397" alt="">
@@ -263,8 +263,9 @@ function byggSkall() {
     <button type="button" data-side="registrer" aria-label="Registrer økt"><span class="pluss"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Registrer</button>
     <button type="button" data-side="lister"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>Lister</button>
     <button type="button" data-side="profil"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>Profil</button>
+    <button type="button" data-side="info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>Info</button>
   </div></nav>`;
-  document.querySelectorAll("nav.faner button").forEach(b => b.addEventListener("click", () => visSide(b.dataset.side)));
+  document.querySelectorAll("nav.faner button, .infoknapp").forEach(b => b.addEventListener("click", () => visSide(b.dataset.side)));
 }
 
 function visSide(ny, opts = {}) {
@@ -272,8 +273,8 @@ function visSide(ny, opts = {}) {
   redigerId = opts.rediger || null;
   $("#sidetittel").textContent = redigerId ? "Endre økt" : SIDETITLER[ny];
   $("#innhold").dataset.side = ny;
-  document.querySelectorAll("nav.faner button").forEach(b => b.dataset.side === ny ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-  ({ hjem: visHjem, registrer: visRegistrer, lag: visLag, lister: visLister, profil: visProfil })[ny]();
+  document.querySelectorAll("nav.faner button, .infoknapp").forEach(b => b.dataset.side === ny ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+  ({ hjem: visHjem, registrer: visRegistrer, lag: visLag, lister: visLister, profil: visProfil, info: visInfo })[ny]();
   window.scrollTo(0, 0);
   try { if (ny !== "registrer") localStorage.setItem("ta-side", ny); } catch (e) {}
 }
@@ -607,6 +608,88 @@ function visLister() {
 // ---------------------------------------------------------------------
 // Profil og admin
 // ---------------------------------------------------------------------
+// ---------------------------------------------------------------------
+// Info: hvordan appen virker (tallene hentes fra reglene, så teksten
+// alltid stemmer med poengberegningen)
+// ---------------------------------------------------------------------
+function visInfo() {
+  const R = S.regler;
+  const lag = R.lag || {}, trapp = R.tidstrapp, b = R.bonus || {};
+  const merker = ukemerker(null);
+  const steg = (nr, tittel, tekst) => `<li><span class="steg-nr tall">${nr}</span><span><b>${tittel}</b><span class="dempet">${tekst}</span></span></li>`;
+  $("#innhold").innerHTML = `
+    <section class="kort info-intro">
+      <h2>Velkommen til Takstgruppen Aktiv</h2>
+      <p>Appen er for alle ansatte og samarbeidspartnere i Takstgruppen som vil bevege seg mer, sammen. All aktivitet teller: gåtur, sykkel til jobben, styrke, ski, golf og mye mer. Du konkurrerer mot deg selv, med laget ditt og i felles lister.</p>
+      <ol class="steg">
+        ${steg(1, "Registrer øktene dine", "Manuelt med Registrer-knappen, eller automatisk fra Strava.")}
+        ${steg(2, "Samle poeng i aksjonene", "Vår og høst er det aksjon i 6 uker. Da gir hver dag poeng.")}
+        ${steg(3, "Spill på lag og klatre i listene", "Laget ditt konkurrerer mot de andre, og helårslistene teller hele året.")}
+      </ol>
+    </section>
+
+    <section class="kort">
+      <h2>Slik får du poeng</h2>
+      <p class="dempet liten">Poeng gis per dag mens en aksjon pågår. All aktiv tid samme dag legges sammen, så to turer på 20 minutter teller som 40 minutter. Økter under ${R.min_okt_min} minutter teller ikke.</p>
+      <table class="infotabell">
+        <thead><tr><th>Aktiv tid samme dag</th><th>Poeng</th></tr></thead>
+        <tbody>${trapp.map(([m, p]) => `<tr><td>Minst ${m} minutter</td><td class="tall">${p}</td></tr>`).join("")}</tbody>
+      </table>
+      <table class="infotabell">
+        <thead><tr><th>Bonus</th><th>Poeng</th></tr></thead>
+        <tbody>
+          <tr><td>Aktiv reisevei<small>Til eller fra jobb, kunde, butikk eller trening for egen maskin</small></td><td class="tall">+${b.aktiv_reisevei ?? 1}</td></tr>
+          <tr><td>Sammen med noen<small>Trening med kollega, venn eller familie, eller et gående møte</small></td><td class="tall">+${b.sammen ?? 1}</td></tr>
+        </tbody>
+      </table>
+      <p class="info-maks"><b class="tall">Maks ${R.maks_dag} poeng per dag.</b> <span class="dempet">Tid gir opptil ${R.maks_basis}, bonusene resten.</span></p>
+      <div class="eksempel"><span class="etikett">Eksempel</span>
+        Du sykler 25 minutter til jobben og 25 minutter hjem, og går en lunsjtur på 20 minutter med en kollega. Det er 70 minutter (${Math.max(0, ...trapp.filter(([m]) => 70 >= m).map(([, p]) => p))} poeng) + aktiv reisevei (+${b.aktiv_reisevei ?? 1}) + sammen (+${b.sammen ?? 1}) = <b class="tall">${Math.min(R.maks_dag, Math.max(0, ...trapp.filter(([m]) => 70 >= m).map(([, p]) => p)) + (b.aktiv_reisevei ?? 1) + (b.sammen ?? 1))} poeng</b>.</div>
+    </section>
+
+    <section class="kort">
+      <h2>Registrere økter</h2>
+      <h3>Manuelt</h3>
+      <p class="dempet liten">Trykk <b>Registrer</b>, velg aktivitet, dag, starttid og hvor mange minutter du holdt på. Distanse er valgfritt, men trengs for kilometerlistene. Kryss av for aktiv reisevei og sammen med noen hvis det passer. Du ser med en gang hvor mange poeng økten gir.</p>
+      <p class="dempet liten">Du kan registrere økter inntil ${R.frist_dager} dager tilbake i tid. Trykk på en økt på Hjem for å endre eller slette den.</p>
+      <h3>Fra Strava</h3>
+      <p class="dempet liten">Gå til <b>Profil</b> og trykk <b>Koble til Strava</b>. Etter det kommer nye økter inn av seg selv, og du kan trykke <b>Hent nå</b> hvis du ikke vil vente. Bare aktivitetstype, tid, distanse og navnet på økten lagres, aldri kart, GPS-spor eller puls.</p>
+      <p class="dempet liten">Strava-økter kan endres i appen, for eksempel for å krysse av for reisevei eller sammen. Har du registrert den samme økten både manuelt og via Strava, teller bare Strava-økten, så ingenting telles dobbelt.</p>
+    </section>
+
+    <section class="kort">
+      <h2>Aksjoner</h2>
+      <p class="dempet liten">Det er to aksjoner i året: en på våren fra midten av april og en på høsten fra midten av september. Hver varer i 6 uker. Meld deg på fra <b>Hjem</b> når aksjonen nærmer seg. Bare påmeldte får poeng, og bare dager i aksjonen gir poeng.</p>
+      <ul class="punkter">
+        <li><b>Takstgruppen Sprekeste:</b> de tre med flest aksjonspoeng får pengepremie. Ved likt antall poeng vinner den med mest tid.</li>
+        <li><b>Deltakerpremier:</b> trekkes blant alle påmeldte. Alle har lik sjanse, uansett hvor mange poeng de har.</li>
+        <li>Eksterne samarbeidspartnere er med på like vilkår.</li>
+      </ul>
+    </section>
+
+    <section class="kort">
+      <h2>Lag</h2>
+      <p class="dempet liten">Et lag har ${lag.min ?? 3} til ${lag.maks ?? 6} deltakere. Bli med i et lag under <b>Lag</b>, eller lag ditt eget og få kollegaer til å bli med. Du kan bytte lag de første ${R.lagbytte_dager ?? 7} dagene av aksjonen.</p>
+      <p class="dempet liten">Lagpoengene er summen av poengene til alle på laget, delt på antall deltakere, men aldri på færre enn ${lag.min_deler ?? 3}. Slik kan små og store lag konkurrere på like vilkår.</p>
+    </section>
+
+    <section class="kort">
+      <h2>Ukas merker</h2>
+      <p class="dempet liten">Hver uke kan du samle merker i sølv og gull. Du finner dem i <b>Profil</b>. Merkene er til heder og ære og gir ikke poeng.</p>
+      <table class="infotabell">
+        <thead><tr><th>Merke</th><th>Sølv</th><th>Gull</th></tr></thead>
+        <tbody>${merker.map(m => `<tr><td>${esc(m.navn)}<small>${esc(m.enhet.charAt(0).toUpperCase() + m.enhet.slice(1))} denne uken</small></td><td class="tall">${m.solv}</td><td class="tall">${m.gull}</td></tr>`).join("")}</tbody>
+      </table>
+    </section>
+
+    <section class="kort">
+      <h2>Lister</h2>
+      <p class="dempet liten">Under <b>Lister</b> ser du hvem som er mest aktive, for aksjonen, denne måneden eller hele året. Alle økter teller i listene, også utenfor aksjonene.</p>
+      <ul class="punkter">${KATEGORIER.map(k => `<li><b>${esc(k.navn)}:</b> ${esc(KAT_INFO[k.id] || "")}</li>`).join("")}</ul>
+      <p class="dempet liten">Vil du ikke vises i listene, kan du skjule deg under <b>Profil</b>. Poengene dine teller fortsatt for laget.</p>
+    </section>`;
+}
+
 async function visProfil() {
   const meg = S.meg;
   const merker = ukemerker(S.uid);
