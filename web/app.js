@@ -49,6 +49,7 @@ const STANDARDREGLER = { min_okt_min: 10, tidstrapp: [[30, 1], [60, 2], [90, 3]]
 const S = {
   uid: null, meg: null, personer: [], typer: [], TYPE: {}, aksjoner: [], aksjon: null, regler: STANDARDREGLER,
   lag: [], lagAv: new Map(), pameldt: new Set(), okter: [],
+  heia: new Map(), komm: new Map(), feedOk: true,
 };
 let side = "hjem", redigerId = null;
 let listeValg = { kategori: "min", periode: "aksjon", kjonn: "alle" };
@@ -106,6 +107,25 @@ async function lastData() {
   S.lag = lag;
   S.lagAv = new Map(medlemmer.map(m => [m.deltaker_id, m.lag_id]));
   S.pameldt = new Set(pameldte.map(p => p.deltaker_id));
+  await lastHeiarop();
+}
+
+// Heiarop og kommentarer for øktene i feeden. Feiler stille (feeden vises
+// da uten knapper), så appen virker selv om databasen ikke er oppdatert ennå.
+async function lastHeiarop() {
+  const okter = feedOkter();
+  S.heia = new Map(); S.komm = new Map();
+  if (!okter.length) return;
+  const minId = Math.min(...okter.map(o => o.id));
+  try {
+    const [heia, komm] = await Promise.all([
+      hentAlle("heiarop", "aktivitet_id, deltaker_id", q => q.gte("aktivitet_id", minId)),
+      hentAlle("kommentarer", "id, aktivitet_id, deltaker_id, tekst, opprettet", q => q.gte("aktivitet_id", minId).order("id")),
+    ]);
+    for (const h of heia) { if (!S.heia.has(h.aktivitet_id)) S.heia.set(h.aktivitet_id, new Set()); S.heia.get(h.aktivitet_id).add(h.deltaker_id); }
+    for (const k of komm) { if (!S.komm.has(k.aktivitet_id)) S.komm.set(k.aktivitet_id, []); S.komm.get(k.aktivitet_id).push({ id: k.id, pid: k.deltaker_id, tekst: k.tekst, tid: k.opprettet }); }
+    S.feedOk = true;
+  } catch (e) { S.feedOk = false; }
 }
 
 // ---------------------------------------------------------------------
@@ -350,9 +370,11 @@ function visHjem() {
       <div><b class="tall">${aar ? aar.rekke : 0}</b><span>lengste rekke</span></div></div></section>`;
   }
 
+  html += feedKortHtml();
   html += `<section class="kort"><div class="kort-tittel"><h2>Mine siste økter</h2><span class="dempet liten">${siste.length ? "Trykk for å endre" : ""}</span></div>
     <div class="okter">${siste.length ? siste.map(oktRad).join("") : `<p class="dempet">Ingen økter ennå. Trykk + for å registrere den første.</p>`}</div></section>`;
   $("#innhold").innerHTML = html;
+  tegnFeed(); kobleFeed();
 
   $("#meldpa")?.addEventListener("click", async () => {
     const { error } = await sb.from("aksjonsdeltakere").insert({ aksjon_id: S.aksjon.id, deltaker_id: S.uid });
@@ -361,9 +383,112 @@ function visHjem() {
   });
   document.querySelectorAll(".okt[data-id]").forEach(b => b.addEventListener("click", () => {
     const o = S.okter.find(x => x.id === Number(b.dataset.id));
+    if (!o) return;
     if (!innenforFrist(o.dato)) { visToast(`Fristen er ute (${fristDager()} dager). Be admin om å rette.`); return; }
     visSide("registrer", { rediger: o.id });
   }));
+}
+
+// ---------------------------------------------------------------------
+// Aktivitetsfeed med heiarop (på Hjem)
+// ---------------------------------------------------------------------
+const FEED_DAGER = 14;
+let feedAntall = 10;
+const aapneKomm = new Set();
+const TOMMEL = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11v9H4v-9zM7 11l4-7c1.7 0 2.6 1.2 2.2 2.8L12.6 10H18a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7"/></svg>`;
+const BOBLE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg>`;
+
+// Alle sine økter de siste dagene, nyeste først. Skjulte deltakere vises ikke (unntatt for seg selv).
+function feedOkter() {
+  const fra = leggTil(IDAG, -FEED_DAGER);
+  return S.okter.filter(o => o.dato >= fra && o.dato <= IDAG && (o.pid === S.uid || (person(o.pid) && !person(o.pid).skjult)))
+    .sort((a, b) => b.t0 - a.t0);
+}
+
+const fornavn = pid => (person(pid)?.navn || "Ukjent").split(/\s+/)[0];
+function hvemHeier(sett) {
+  const navn = [...sett].sort((a, b) => (b === S.uid) - (a === S.uid)).map(pid => pid === S.uid ? "Du" : fornavn(pid));
+  if (!navn.length) return "";
+  if (navn.length <= 2) return navn.join(" og ") + " heier";
+  return `${navn.slice(0, 2).join(", ")} og ${navn.length - 2} til heier`;
+}
+
+function feedPost(o) {
+  const p = person(o.pid) || { navn: "Ukjent" };
+  const t = S.TYPE[o.type] || { navn: o.type, kort: "?", gruppe: "friluft" };
+  const egen = o.pid === S.uid;
+  const heia = S.heia.get(o.id) || new Set(), komm = S.komm.get(o.id) || [];
+  const harHeiet = heia.has(S.uid);
+  const kommHtml = komm.map(k => `<li><b>${esc(k.pid === S.uid ? "Du" : person(k.pid)?.navn || "Ukjent")}</b> ${esc(k.tekst)}${k.pid === S.uid || S.meg?.er_admin
+    ? ` <button type="button" class="lenkeknapp slett-komm" data-komm="${k.id}" aria-label="Slett kommentaren">Slett</button>` : ""}</li>`).join("");
+  return `<article class="feed-post" data-id="${o.id}">
+    <div class="feed-topp"><span class="feed-avatar" aria-hidden="true">${esc(initialer(p.navn))}</span>
+      <div style="min-width:0"><b>${esc(egen ? "Du" : p.navn)}</b>${p.type === "ekstern" ? '<span class="ekstern">Ekstern</span>' : ""}
+      <span class="okt-meta" style="display:block">${esc(pentDato(o.dato))} kl. ${esc(o.start)}</span></div></div>
+    <div class="feed-okt"><span class="okt-ikon" style="background:color-mix(in srgb, ${GRUPPEFARGE[t.gruppe]} 16%, transparent);color:${GRUPPEFARGE[t.gruppe]}">${esc(t.kort)}</span>
+      <span><span class="okt-navn">${esc(t.navn)}</span> <span class="tall">· ${tid(o.min)}${o.km ? " · " + kmTekst(o.km) : ""}</span>${o.rv ? '<span class="merkelapp ml-rv">Reisevei</span>' : ""}${o.sm ? '<span class="merkelapp ml-sm">Sammen</span>' : ""}${o.kilde === "strava" ? '<span class="merkelapp ml-strava">Strava</span>' : ""}</span></div>
+    ${o.notat ? `<p class="feed-tekst">${esc(o.notat)}</p>` : ""}
+    ${S.feedOk ? `<div class="feed-handlinger">
+      ${egen ? `<span class="heia-antall" aria-label="${heia.size} heiarop">${TOMMEL}<span class="tall">${heia.size}</span></span>`
+        : `<button type="button" class="heia" aria-pressed="${harHeiet}" aria-label="${harHeiet ? "Fjern heiarop" : "Gi heiarop"}">${TOMMEL}<span class="tall">${heia.size || ""}</span></button>`}
+      <button type="button" class="kommknapp" aria-expanded="${aapneKomm.has(o.id)}" aria-label="Kommenter">${BOBLE}<span class="tall">${komm.length || ""}</span></button>
+      <span class="dempet liten heiere">${esc(hvemHeier(heia))}</span></div>
+    ${kommHtml ? `<ul class="feed-kommentarer">${kommHtml}</ul>` : ""}
+    ${aapneKomm.has(o.id) ? `<form class="kommskjema"><input type="text" maxlength="200" required aria-label="Skriv en kommentar" placeholder="Skriv et heiarop …"><button type="submit" class="knapp">Send</button></form>` : ""}` : ""}
+  </article>`;
+}
+
+function feedKortHtml() {
+  return `<section class="kort feed"><div class="kort-tittel"><h2>Aktivitet i gjengen</h2><span class="dempet liten">Siste ${FEED_DAGER} dager</span></div>
+    <div id="feed-liste"></div></section>`;
+}
+
+function tegnFeed() {
+  const boks = $("#feed-liste"); if (!boks) return;
+  const alle = feedOkter(), viste = alle.slice(0, feedAntall);
+  boks.innerHTML = viste.length ? viste.map(feedPost).join("") + (alle.length > viste.length ? `<button type="button" class="knapp sek" id="feed-flere">Vis flere</button>` : "")
+    : `<p class="dempet">Ingen økter de siste ${FEED_DAGER} dagene ennå.</p>`;
+  $("#feed-flere")?.addEventListener("click", () => { feedAntall += 10; tegnFeed(); });
+}
+
+function kobleFeed() {
+  const boks = $("#feed-liste"); if (!boks) return;
+  boks.addEventListener("click", async e => {
+    const post = e.target.closest(".feed-post"); if (!post) return;
+    const id = Number(post.dataset.id);
+    if (e.target.closest(".heia")) {
+      const sett = S.heia.get(id) || new Set(), harHeiet = sett.has(S.uid);
+      const { error } = harHeiet
+        ? await sb.from("heiarop").delete().eq("aktivitet_id", id).eq("deltaker_id", S.uid)
+        : await sb.from("heiarop").insert({ aktivitet_id: id, deltaker_id: S.uid });
+      if (error && !/duplicate key/i.test(error.message)) return visToast(norskFeil(error));
+      harHeiet ? sett.delete(S.uid) : sett.add(S.uid);
+      S.heia.set(id, sett); tegnFeed();
+    } else if (e.target.closest(".kommknapp")) {
+      aapneKomm.has(id) ? aapneKomm.delete(id) : aapneKomm.add(id);
+      tegnFeed();
+      boks.querySelector(`.feed-post[data-id="${id}"] .kommskjema input`)?.focus();
+    } else if (e.target.closest(".slett-komm")) {
+      const kid = Number(e.target.closest(".slett-komm").dataset.komm);
+      const { data, error } = await sb.from("kommentarer").delete().eq("id", kid).select("id");
+      if (error) return visToast(norskFeil(error));
+      if (!data.length) return visToast("Du kan bare slette dine egne kommentarer.");
+      S.komm.set(id, (S.komm.get(id) || []).filter(k => k.id !== kid)); tegnFeed();
+    }
+  });
+  boks.addEventListener("submit", async e => {
+    e.preventDefault();
+    const post = e.target.closest(".feed-post"), id = Number(post.dataset.id);
+    const felt = e.target.querySelector("input"), tekst = felt.value.trim();
+    if (!tekst) return;
+    const knapp = e.target.querySelector("button"); knapp.disabled = true;
+    const { data, error } = await sb.from("kommentarer").insert({ aktivitet_id: id, deltaker_id: S.uid, tekst }).select("id, opprettet").single();
+    knapp.disabled = false;
+    if (error) return visToast(norskFeil(error));
+    if (!S.komm.has(id)) S.komm.set(id, []);
+    S.komm.get(id).push({ id: data.id, pid: S.uid, tekst, tid: data.opprettet });
+    aapneKomm.delete(id); tegnFeed();
+  });
 }
 
 // ---------------------------------------------------------------------
