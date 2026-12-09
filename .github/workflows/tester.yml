@@ -29,7 +29,8 @@ jobs:
 
       - name: Start lokal testdatabase
         run: |
-          supabase start -x studio,imgproxy,vector,logflare,realtime,storage-api,edge-runtime,supavisor,postgres-meta,mailpit
+          uten=studio,imgproxy,vector,logflare,realtime,storage-api,edge-runtime,supavisor,postgres-meta,mailpit
+          supabase start -x $uten || { supabase stop --no-backup; sleep 5; supabase start -x $uten; }
           supabase status -o env | sed -nE 's/^([A-Z_]+)="(.*)"$/LOKAL_\1=\2/p' >> "$GITHUB_ENV"
 
       - name: Testbrukere og eksempeldata

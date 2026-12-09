@@ -11,7 +11,7 @@ if [ "$REF" = "qnjqiwihwtthjemrsfnc" ]; then echo "::error::Dette er den ekte da
 if [ "$1" = "-c" ]; then tekst="$2"; else tekst=$(cat "$1"); fi
 
 if [ "$REF" = "lokal" ]; then
-  db="${LOKAL_DB_URL:-postgresql://postgres:postgres@127.0.0.1:54322/postgres}"
+  db="${LOKAL_DB_URL:-postgresql://postgres:postgres@127.0.0.1:25322/postgres}"
   if [ "$1" = "-c" ]; then psql "$db" -v ON_ERROR_STOP=1 -qAt -c "$tekst"; else psql "$db" -v ON_ERROR_STOP=1 -q -f "$1"; fi
   exit 0
 fi

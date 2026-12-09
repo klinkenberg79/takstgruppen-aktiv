@@ -5,7 +5,8 @@ name: Staging-database
 # Når denne er ferdig, publiserer «Publiser til GitHub Pages» PR-en på /staging/.
 #
 # Rører aldri den ekte databasen. Krever GitHub-hemmelighetene
-# SUPABASE_ACCESS_TOKEN (finnes fra før) og STAGING_TEST_PASSORD.
+# STAGING_SUPABASE_ACCESS_TOKEN (eller SUPABASE_ACCESS_TOKEN hvis den når
+# staging-prosjektet) og STAGING_TEST_PASSORD.
 
 on:
   pull_request:
@@ -25,7 +26,7 @@ jobs:
     if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     env:
-      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.STAGING_SUPABASE_ACCESS_TOKEN || secrets.SUPABASE_ACCESS_TOKEN }}
       TEST_PASSORD: ${{ secrets.STAGING_TEST_PASSORD }}
       PROD_REF: qnjqiwihwtthjemrsfnc
     steps:
@@ -55,16 +56,7 @@ jobs:
 
       - name: Sjekk tilgangen til staging-prosjektet
         if: steps.ref.outputs.klar == 'true'
-        env:
-          REF: ${{ steps.ref.outputs.ref }}
-        run: |
-          for sti in "" "/api-keys" "/config/database/pooler" "/database/query/read-only" ; do
-            kode=$(curl -s -o /tmp/svar -w '%{http_code}' -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$REF$sti")
-            echo "GET /v1/projects/<ref>$sti -> $kode"
-          done
-          curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$REF" | jq '{region, organization_id, status}'
-          curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects/$REF/config/database/pooler" | jq '[.[]? | {db_host, pool_mode, database_type}]' || true
-          curl -s -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" "https://api.supabase.com/v1/projects" | jq '[.[] | {id, organization_id, region}]'
+        run: tester/sjekk-tilgang.sh "${{ steps.ref.outputs.ref }}"
 
       - name: Databaseendringer (migrasjoner og startdata)
         if: steps.ref.outputs.klar == 'true'

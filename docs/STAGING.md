@@ -57,7 +57,14 @@ Tabellene, testbrukerne og Edge Functions legges inn automatisk av GitHub. Du tr
 4. **Secret:** et passord du finner på selv (minst 6 tegn). Det er passordet til testbrukerne, så husk det.
 5. Trykk **Add secret**.
 
-GitHub bruker den samme `SUPABASE_ACCESS_TOKEN` som allerede ligger der for Strava-funksjonene. Den virker for begge prosjektene fordi de er i samme Supabase-organisasjon.
+### 3. Gi GitHub tilgang til staging-prosjektet
+
+GitHub trenger en Supabase Access Token som når staging-prosjektet. Den som allerede ligger der (`SUPABASE_ACCESS_TOKEN`, for Strava-funksjonene) når bare det ekte prosjektet, så vi legger inn en egen:
+
+1. Gå til https://supabase.com/dashboard/account/tokens og trykk **Generate new token**.
+2. Navn: `github-staging`. Får du valg om tilgang, velg at den skal nå prosjektet `takstgruppen-aktiv-staging` (eller alle prosjekter). Trykk **Generate token** og kopier den (den vises bare én gang). **Ikke send den i chat.**
+3. Åpne https://github.com/klinkenberg79/takstgruppen-aktiv/settings/secrets/actions → **New repository secret**.
+4. **Name:** `STAGING_SUPABASE_ACCESS_TOKEN`, **Secret:** lim inn tokenen → **Add secret**.
 
 ## Første prøvekjøring
 
@@ -68,6 +75,7 @@ Staging ble prøvekjørt med en liten PR som bare endret denne siden, for å vis
 - Trykk **Details** ved det røde krysset på PR-en. Nederst på siden ligger **testrapport** med skjermbilder av hvert steg.
 - «Staging er ikke satt opp ennå»: `staging/config.js` mangler adressen til staging-prosjektet.
 - «Mangler GitHub-hemmeligheten …»: se steg 2 over.
+- «Supabase-nøkkelen har ikke tilgang til staging-prosjektet»: se steg 3 over.
 
 ## For utviklere
 

@@ -8,3 +8,12 @@ verify_jwt = false
 
 [functions.strava-webhook]
 verify_jwt = false
+
+# Lokal testdatabase (brukes av brukertestene i GitHub). Portene ligger utenfor
+# området maskinen bruker til utgående forbindelser, så de aldri er opptatt.
+[api]
+port = 25321
+
+[db]
+port = 25322
+shadow_port = 25320
