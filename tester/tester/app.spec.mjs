@@ -29,6 +29,19 @@ test.describe("Innlogging", () => {
   });
 });
 
+test.describe("Info", () => {
+  test("infosiden forklarer hvordan man får poeng @pc", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    // Mobil: i-knappen øverst. PC: «Info» i sidemenyen.
+    const pc = await page.locator('nav.faner button[data-side="info"]').isVisible();
+    await page.locator(pc ? 'nav.faner button[data-side="info"]' : ".infoknapp").click();
+    await expect(page.locator("#sidetittel")).toHaveText("Om appen");
+    await expect(page.getByRole("heading", { name: "Slik får du poeng" })).toBeVisible();
+    await expect(page.locator("main")).toContainText("Maks 5 poeng per dag.");
+    await expect(page.getByRole("heading", { name: "Fra Strava" })).toBeVisible();
+  });
+});
+
 test.describe("Deltaker", () => {
   test("melder seg på aksjonen og registrerer en økt med poeng", async ({ page }) => {
     await loggInn(page, BRUKER.ansatt);
