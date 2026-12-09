@@ -712,13 +712,24 @@ function stravaTilbakemelding() {
 }
 
 async function visAdmin() {
-  const [eposter, domener] = await Promise.all([
-    sb.from("tillatte_eposter").select("epost, navn, firma").order("epost"),
-    sb.from("tillatte_domener").select("domene").order("domene"),
-  ]);
+  // Tidsfrist, så resten av admin-verktøyene vises selv om tilgangslisten ikke svarer.
+  let eposter = { data: [] }, domener = { data: [] }, tilgangsfeil = "";
+  try {
+    [eposter, domener] = await Promise.race([
+      Promise.all([
+        sb.from("tillatte_eposter").select("epost, navn, firma").order("epost"),
+        sb.from("tillatte_domener").select("domene").order("domene"),
+      ]),
+      new Promise((_, nei) => setTimeout(() => nei(new Error("Fikk ikke svar fra databasen innen 8 sekunder.")), 8000)),
+    ]);
+    const feil = eposter.error || domener.error;
+    if (feil) tilgangsfeil = norskFeil(feil);
+  } catch (e) { tilgangsfeil = norskFeil(e); }
+  if (!$("#adminplass")) return;  // siden er byttet mens vi ventet
   const flaggede = S.okter.filter(o => o.flagget);
   $("#adminplass").innerHTML = `
     <section class="kort"><div class="kort-tittel"><h2>Admin: tilgang</h2></div>
+      ${tilgangsfeil ? `<p class="feilmelding">Tilgangslisten kunne ikke hentes: ${esc(tilgangsfeil)}</p>` : ""}
       <p class="dempet liten" style="margin:0 0 10px">Alle på ${esc((domener.data || []).map(d => "@" + d.domene).join(", ") || "(ingen domener)")} kan lage bruker selv. Andre må legges til her først.</p>
       <form id="nyepost" novalidate style="gap:10px">
         <div class="felt"><label for="a-epost">E-post</label><input id="a-epost" type="email"></div>
