@@ -1,0 +1,13 @@
+{
+  "name": "Takstgruppen Aktiv",
+  "short_name": "TG Aktiv",
+  "start_url": "./",
+  "scope": "./",
+  "background_color": "#002840",
+  "theme_color": "#002840",
+  "icons": [
+    { "src": "bilder/app-ikon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "bilder/app-ikon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "bilder/app-ikon-maskerbar-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
