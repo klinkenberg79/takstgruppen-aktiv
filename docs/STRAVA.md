@@ -26,7 +26,7 @@ Regn med 20–30 minutter. Du trenger:
    | **Authorization Callback Domain** | `qnjqiwihwtthjemrsfnc.supabase.co` (bare domenet, uten `https://` og uten skråstrek) |
 
 3. Kryss av for at du godtar Stravas API-vilkår og trykk **Create**.
-4. Strava ber om et ikon. Last opp `web/bilder/ikon-180.png` fra repoet (eller logoen dere har). Trykk **Save**.
+4. Strava ber om et ikon. Last opp `web/bilder/app-ikon-512.png` fra repoet (eller logoen dere har). Trykk **Save**.
 5. Nå ser du siden **My API Application**. Her står:
    - **Client ID**: et tall. Det er ikke hemmelig.
    - **Client Secret**: trykk **show** for å se den. Den er hemmelig. Ha siden åpen til steg 2.
