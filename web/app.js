@@ -748,7 +748,7 @@ function visInfo() {
   $("#innhold").innerHTML = `
     <section class="kort info-intro">
       <h2>Velkommen til Takstgruppen Aktiv</h2>
-      <p>Appen er for alle ansatte og samarbeidspartnere i Takstgruppen som vil bevege seg mer, sammen. All aktivitet teller: gåtur, sykkel til jobben, styrke, ski, golf og mye mer. Du konkurrerer mot deg selv, med laget ditt og i felles lister.</p>
+      <p>Appen er for alle ansatte i Takstgruppen som vil bevege seg mer, sammen. All aktivitet teller: gåtur, sykkel til jobben, styrke, ski, golf og mye mer. Du konkurrerer mot deg selv, med laget ditt og i felles lister.</p>
       <ol class="steg">
         ${steg(1, "Registrer øktene dine", "Manuelt med Registrer-knappen, eller automatisk fra Strava.")}
         ${steg(2, "Samle poeng i aksjonene", "Vår og høst er det aksjon i 6 uker. Da gir hver dag poeng.")}
@@ -789,16 +789,21 @@ function visInfo() {
       <h2>Aksjoner</h2>
       <p class="dempet liten">Det er to aksjoner i året: en på våren fra midten av april og en på høsten fra midten av september. Hver varer i 6 uker. Meld deg på fra <b>Hjem</b> når aksjonen nærmer seg. Bare påmeldte får poeng, og bare dager i aksjonen gir poeng.</p>
       <ul class="punkter">
-        <li><b>Takstgruppen Sprekeste:</b> de tre med flest aksjonspoeng får pengepremie. Ved likt antall poeng vinner den med mest tid.</li>
+        <li><b>Takstgruppen Sprekeste:</b> de tre med flest aksjonspoeng får premie. Ved likt antall poeng vinner den med mest tid.</li>
         <li><b>Deltakerpremier:</b> trekkes blant alle påmeldte. Alle har lik sjanse, uansett hvor mange poeng de har.</li>
-        <li>Eksterne samarbeidspartnere er med på like vilkår.</li>
       </ul>
     </section>
 
     <section class="kort">
       <h2>Lag</h2>
       <p class="dempet liten">Et lag har ${lag.min ?? 3} til ${lag.maks ?? 6} deltakere. Bli med i et lag under <b>Lag</b>, eller lag ditt eget og få kollegaer til å bli med. Du kan bytte lag de første ${R.lagbytte_dager ?? 7} dagene av aksjonen.</p>
+      <p class="dempet liten">Etter fristen kan admin flytte deg til et annet lag hvis det trengs.</p>
       <p class="dempet liten">Lagpoengene er summen av poengene til alle på laget, delt på antall deltakere, men aldri på færre enn ${lag.min_deler ?? 3}. Slik kan små og store lag konkurrere på like vilkår.</p>
+    </section>
+
+    <section class="kort">
+      <h2>Aktivitet i gjengen</h2>
+      <p class="dempet liten">På <b>Hjem</b> ser du øktene alle har registrert de siste 14 dagene, med beskrivelsen hvis de har skrevet en. Gi en tommel opp for å heie, eller trykk på snakkeboblen og skriv en kommentar. Du kan slette dine egne kommentarer.</p>
     </section>
 
     <section class="kort">
@@ -814,8 +819,18 @@ function visInfo() {
       <h2>Lister</h2>
       <p class="dempet liten">Under <b>Lister</b> ser du hvem som er mest aktive, for aksjonen, denne måneden eller hele året. Alle økter teller i listene, også utenfor aksjonene.</p>
       <ul class="punkter">${KATEGORIER.map(k => `<li><b>${esc(k.navn)}:</b> ${esc(KAT_INFO[k.id] || "")}</li>`).join("")}</ul>
-      <p class="dempet liten">Vil du ikke vises i listene, kan du skjule deg under <b>Profil</b>. Poengene dine teller fortsatt for laget.</p>
-    </section>`;
+      <p class="dempet liten">Vil du ikke vises i listene, kan du skjule deg under <b>Profil</b>. Da vises heller ikke øktene dine i aktiviteten på Hjem. Poengene dine teller fortsatt for laget.</p>
+    </section>
+
+    <section class="kort">
+      <h2>Appen på mobilen</h2>
+      <p class="dempet liten">Legg appen på hjemskjermen, så åpner den som en vanlig app med Takstgruppen Aktiv-ikonet. På iPhone: åpne siden i Safari, trykk <b>Del</b> og velg <b>Legg til på Hjem-skjerm</b>. På Android: åpne siden i Chrome, trykk på menyen og velg <b>Legg til på startskjermen</b>.</p>
+    </section>${S.meg?.er_admin ? `
+
+    <section class="kort">
+      <h2>For admin</h2>
+      <p class="dempet liten">Under <b>Profil</b> kan du opprette, endre og slette aksjoner, og flytte deltakere inn i, ut av og mellom lag. Fristen for lagbytte gjelder ikke for admin. Admin kan også slette kommentarer i aktiviteten på Hjem.</p>
+    </section>` : ""}`;
 }
 
 async function visProfil() {
