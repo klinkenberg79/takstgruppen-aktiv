@@ -49,6 +49,7 @@ const STANDARDREGLER = { min_okt_min: 10, tidstrapp: [[30, 1], [60, 2], [90, 3]]
 const S = {
   uid: null, meg: null, personer: [], typer: [], TYPE: {}, aksjoner: [], aksjon: null, regler: STANDARDREGLER,
   lag: [], lagAv: new Map(), pameldt: new Set(), okter: [],
+  skjermet: false, skjulteBidrag: [], feed: [], tall: {},
   heia: new Map(), komm: new Map(), feedOk: true, tilknytningOk: false, moderatorOk: false,
 };
 let side = "hjem", redigerId = null;
@@ -59,6 +60,8 @@ let interntValg = { kategori: "poeng", periode: "aksjon", kjonn: "alle" };
 const person = id => S.personer.find(p => p.id === id);
 const erIntern = p => p?.tilknytning === "intern";
 const megIntern = () => erIntern(person(S.uid));
+// Skjulte deltakere er ikke med i lister, plasseringer og feed, unntatt for seg selv.
+const synligFor = p => !!p && (!p.skjult || p.id === S.uid);
 const eksternMerke = p => p.tilknytning === "ekstern" ? '<span class="ekstern">Ekstern</span>' : "";
 // En moderator hjelper deltakerne med økter og lag. Admin kan alt en moderator kan.
 const erModerator = () => !!person(S.uid)?.moderator;
@@ -86,14 +89,30 @@ async function hentAlle(tabell, kolonner, filter) {
   return rader;
 }
 
+// Tabellene gir bare dine egne rader (alle for admin og moderator). Det du kan se
+// om andre, kommer fra egne funksjoner i databasen: deltakerliste, aktivitetsfeed,
+// listetall og skjulte_lagbidrag. Mangler de (20261228170000_innsyn.sql er ikke
+// kjørt), brukes tabellene som før, og S.skjermet er false.
+async function hentFunksjon(navn, args) {
+  const { data, error } = await sb.rpc(navn, args);
+  if (error) throw error;
+  return data;
+}
+const hentDeltakerliste = () => hentFunksjon("deltakerliste").catch(e => { if (e.code === "PGRST202") return null; throw e; });
+
 async function lastData() {
-  const [personer, typer, aksjoner] = await Promise.all([
+  const [profiler, liste, typer, aksjoner] = await Promise.all([
     hentAlle("deltakere", "id, deltakernummer, navn, epost, type, firma, kjonn, skjult_i_lister, er_admin, strava_athlete_id", q => q.order("deltakernummer")),
+    hentDeltakerliste(),
     hentAlle("aktivitetstyper", "kode, navn, gruppe, km_kategori, sortering, aktiv", q => q.order("sortering")),
     hentAlle("aksjoner", "id, navn, startdato, sluttdato, regler", q => q.order("startdato")),
   ]);
-  S.personer = personer.map(p => ({ id: p.id, nr: p.deltakernummer, navn: p.navn, epost: p.epost, type: p.type, firma: p.firma, kjonn: p.kjonn, skjult: p.skjult_i_lister, admin: p.er_admin }));
-  S.meg = personer.find(p => p.id === S.uid) || null;
+  S.skjermet = !!liste;
+  // profiler: bare din egen rad, eller alle for admin og moderator.
+  const profil = new Map(profiler.map(p => [p.id, p]));
+  S.personer = (liste || profiler).map(d => { const p = { ...profil.get(d.id), ...d };
+    return { id: p.id, navn: p.navn, epost: p.epost, type: p.type, firma: p.firma, kjonn: p.kjonn, tilknytning: p.tilknytning, skjult: p.skjult_i_lister, admin: p.er_admin }; });
+  S.meg = profil.get(S.uid) || null;
   S.typer = typer.map(t => ({ kode: t.kode, navn: t.navn, kort: t.navn.slice(0, 3), gruppe: t.gruppe, km: t.km_kategori, aktiv: t.aktiv }));
   S.TYPE = Object.fromEntries(S.typer.map(t => [t.kode, t]));
   S.aksjoner = aksjoner;
@@ -106,26 +125,35 @@ async function lastData() {
   // virker over nyttår. Årslistene filtrerer selv på dato.
   const fjor = leggTil(AARSTART, -60);
   const fra = S.aksjon && S.aksjon.startdato < fjor ? S.aksjon.startdato : fjor;
-  const [okter, lag, medlemmer, pameldte] = await Promise.all([
+  const [okter, lag, medlemmer, pameldte, bidrag, feed, tall] = await Promise.all([
     hentAlle("aktiviteter", "id, deltaker_id, kilde, type_kode, start, dato, varighet_min, distanse_km, aktiv_reisevei, sammen, notat, flagget",
       q => q.gte("dato", fra).order("id")),
     S.aksjon ? hentAlle("lag", "id, navn, opprettet_av", q => q.eq("aksjon_id", S.aksjon.id).order("id")) : [],
     S.aksjon ? hentAlle("lagmedlemmer", "deltaker_id, lag_id", q => q.eq("aksjon_id", S.aksjon.id)) : [],
     S.aksjon ? hentAlle("aksjonsdeltakere", "deltaker_id", q => q.eq("aksjon_id", S.aksjon.id)) : [],
+    S.skjermet && S.aksjon ? hentFunksjon("skjulte_lagbidrag", { p_aksjon_id: S.aksjon.id }) : [],
+    S.skjermet ? hentFunksjon("aktivitetsfeed") : [],
+    S.skjermet ? hentFunksjon("listetall", { p_aksjon_id: S.aksjon?.id ?? null }) : [],
   ]);
+  S.skjulteBidrag = bidrag;
+  S.feed = feed.map(o => ({ id: o.id, pid: o.deltaker_id, type: o.type_kode, dato: o.dato, min: o.varighet_min,
+    km: o.distanse_km === null ? null : Number(o.distanse_km), notat: o.notat || "" }));
+  S.tall = { aksjon: [], maned: [], aar: [] };
+  for (const t of tall) S.tall[t.periode].push(t);
   S.okter = okter.map(o => { const t = new Date(o.start);
     return { id: o.id, pid: o.deltaker_id, kilde: o.kilde, type: o.type_kode, dato: o.dato, start: `${pad(t.getHours())}:${pad(t.getMinutes())}`,
       t0: t.getTime(), t1: t.getTime() + o.varighet_min * 6e4, min: o.varighet_min, km: o.distanse_km === null ? null : Number(o.distanse_km),
       rv: o.aktiv_reisevei, sm: o.sammen, notat: o.notat || "", flagget: o.flagget }; });
   S.lag = lag;
   S.lagAv = new Map(medlemmer.map(m => [m.deltaker_id, m.lag_id]));
-  S.pameldt = new Set(pameldte.map(p => p.deltaker_id));
+  S.pameldt = new Set([...pameldte.map(p => p.deltaker_id), ...tall.filter(t => t.pameldt).map(t => t.deltaker_id)]);
   await Promise.all([lastTilknytning(), lastModeratorer(), lastHeiarop()]);
 }
 
 // Intern eller ekstern, valgt av admin. Hentes for seg, så appen virker
 // selv om databasen ikke er oppdatert ennå. Da er ingen interne.
 async function lastTilknytning() {
+  if (S.skjermet) { S.tilknytningOk = true; return; }   // kom med i deltakerlisten
   try {
     const rader = await hentAlle("deltakere", "id, tilknytning", q => q.order("deltakernummer"));
     const av = new Map(rader.map(x => [x.id, x.tilknytning]));
@@ -196,19 +224,35 @@ function dagspoeng(okter, kravPamelding = true) {
   return dager;
 }
 function aksjonsresultat() {
+  if (S.skjermet) return listerader("aksjon").filter(r => S.pameldt.has(r.p.id)).map(({ p, poeng, min }) => ({ p, poeng, min }))
+    .sort((a, b) => b.poeng - a.poeng || b.min - a.min);
   const dp = dagspoeng(gyldige(S.okter));
-  const res = new Map(S.personer.filter(p => S.pameldt.has(p.id)).map(p => [p.id, { p, poeng: 0, min: 0, dager: 0 }]));
-  for (const d of dp.values()) { const r = res.get(d.pid); if (!r) continue; r.poeng += d.poeng; r.min += d.min; if (d.poeng > 0) r.dager++; }
+  const res = new Map(S.personer.filter(p => S.pameldt.has(p.id)).map(p => [p.id, { p, poeng: 0, min: 0 }]));
+  for (const d of dp.values()) { const r = res.get(d.pid); if (!r) continue; r.poeng += d.poeng; r.min += d.min; }
   return [...res.values()].sort((a, b) => b.poeng - a.poeng || b.min - a.min);
 }
+// Tid avgjør bare når lag står likt. Skjulte er utenfor, så alle ser samme rekkefølge.
+const synligTid = medlemmer => medlemmer.reduce((n, r) => n + (r.p.skjult ? 0 : r.min), 0);
 function lagresultat() {
   const res = aksjonsresultat();
   const minDeler = S.regler.lag?.min_deler ?? 3;
   return S.lag.map(l => {
     const m = res.filter(r => S.lagAv.get(r.p.id) === l.id);
-    const sum = m.reduce((s, r) => s + r.poeng, 0), min = m.reduce((s, r) => s + r.min, 0);
-    return { ...l, medlemmer: m, sum, min, snitt: sum / Math.max(m.length, minDeler) };
+    // Skjulte deltakere teller for laget. På ditt eget lag vises de med navn, ellers bare i summen.
+    const bidrag = S.skjulteBidrag.filter(b => b.lag_id === l.id), andre = bidrag.filter(b => !b.deltaker_id);
+    for (const b of bidrag) if (b.deltaker_id) m.push({ p: { id: b.deltaker_id, navn: b.navn, tilknytning: b.interne ? "intern" : null, skjult: true }, poeng: b.poeng, min: 0 });
+    const plus = felt => andre.reduce((s, b) => s + b[felt], 0);
+    const antall = m.length + plus("antall");
+    const sum = m.reduce((s, r) => s + r.poeng, 0) + plus("poeng"), min = synligTid(m);
+    return { ...l, medlemmer: m, antall, sum, min, snitt: sum / Math.max(antall, minDeler),
+      skjulteInterne: { antall: plus("interne"), poeng: plus("interne_poeng") } };
   }).sort((a, b) => b.snitt - a.snitt || b.min - a.min);
+}
+// Summene fra databasen for perioden «aksjon», «maned» eller «aar».
+function listerader(periode) {
+  return S.tall[periode].map(t => ({ p: person(t.deltaker_id), min: t.minutter, aktiveDager: t.aktive_dager,
+    kmFots: Number(t.km_fots), kmSykkel: Number(t.km_sykkel), kmSki: Number(t.km_ski), variasjon: t.variasjon,
+    rekke: t.lengste_rekke, reiseveier: t.aktive_reiseveier, poeng: t.aksjonspoeng })).filter(r => r.p);
 }
 function toppliste(fra, til) {
   const okter = gyldige(S.okter).filter(o => o.dato >= fra && o.dato <= til && o.min >= 10);
@@ -390,7 +434,7 @@ function visHjem() {
       const dato = leggTil(MANDAG, i), d = dp.get(S.uid + "|" + dato), p = d ? d.poeng : 0;
       return `<div class="ukedag ${dato === IDAG ? "idag" : ""} ${dato > IDAG ? "fremtid" : ""}"><b class="tall">${dato > IDAG || !iAksjon(dato) ? "" : p}</b><div class="stolpe ${d && d.bonus ? "bonus" : ""}"><i style="height:${p / R.maks_dag * 100}%"></i></div><span>${navn}</span></div>`;
     }).join("");
-    const res = aksjonsresultat(), lag = lagresultat();
+    const res = aksjonsresultat().filter(r => synligFor(r.p)), lag = lagresultat();
     const meg = res.find(r => r.p.id === S.uid);
     const lagPlass = lag.findIndex(l => l.id === S.lagAv.get(S.uid)) + 1;
     html += `
@@ -450,8 +494,9 @@ const BOBLE = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9
 
 // Alle sine økter de siste dagene, nyeste først. Skjulte deltakere vises ikke (unntatt for seg selv).
 function feedOkter() {
+  if (S.skjermet) return S.feed;
   const fra = leggTil(IDAG, -FEED_DAGER);
-  return S.okter.filter(o => o.dato >= fra && o.dato <= IDAG && (o.pid === S.uid || (person(o.pid) && !person(o.pid).skjult)))
+  return S.okter.filter(o => o.dato >= fra && o.dato <= IDAG && (o.pid === S.uid || synligFor(person(o.pid))))
     .sort((a, b) => b.t0 - a.t0);
 }
 
@@ -474,9 +519,9 @@ function feedPost(o) {
   return `<article class="feed-post" data-id="${o.id}">
     <div class="feed-topp"><span class="feed-avatar" aria-hidden="true">${esc(initialer(p.navn))}</span>
       <div style="min-width:0"><b>${esc(egen ? "Du" : p.navn)}</b>${eksternMerke(p)}
-      <span class="okt-meta" style="display:block">${esc(pentDato(o.dato))} kl. ${esc(o.start)}</span></div></div>
+      <span class="okt-meta" style="display:block">${esc(pentDato(o.dato))}</span></div></div>
     <div class="feed-okt"><span class="okt-ikon" style="background:color-mix(in srgb, ${GRUPPEFARGE[t.gruppe]} 16%, transparent);color:${GRUPPEFARGE[t.gruppe]}">${esc(t.kort)}</span>
-      <span><span class="okt-navn">${esc(t.navn)}</span> <span class="tall">· ${tid(o.min)}${o.km ? " · " + kmTekst(o.km) : ""}</span>${o.rv ? '<span class="merkelapp ml-rv">Reisevei</span>' : ""}${o.sm ? '<span class="merkelapp ml-sm">Sammen</span>' : ""}${o.kilde === "strava" ? '<span class="merkelapp ml-strava">Strava</span>' : ""}</span></div>
+      <span><span class="okt-navn">${esc(t.navn)}</span> <span class="tall">· ${tid(o.min)}${o.km ? " · " + kmTekst(o.km) : ""}</span></span></div>
     ${o.notat ? `<p class="feed-tekst">${esc(o.notat)}</p>` : ""}
     ${S.feedOk ? `<div class="feed-handlinger">
       ${egen ? `<span class="heia-antall" aria-label="${heia.size} heiarop">${TOMMEL}<span class="tall">${heia.size}</span></span>`
@@ -686,7 +731,8 @@ function visLag() {
   const maksStr = S.regler.lag?.maks ?? 6;
   const byttefrist = leggTil(S.aksjon.startdato, S.regler.lagbytte_dager ?? 7);
   const kanBytte = IDAG < byttefrist || kanModerere();
-  const antallI = id => [...S.lagAv.values()].filter(v => v === id).length;
+  const antallI = id => [...S.lagAv.values()].filter(v => v === id).length
+    + S.skjulteBidrag.filter(b => b.lag_id === id).reduce((n, b) => n + b.antall, 0);
   // «Nytt lag» i lagkonkurransen: for alle som er på et lag (mens lagbytte er åpent), og alltid for admin og moderator.
   const visNyttLag = (mitt && kanBytte) || kanModerere();
 
@@ -694,8 +740,7 @@ function visLag() {
   if (mitt) {
     html += `<section class="kort"><div class="kort-tittel"><h2>${esc(mitt.navn)}</h2><span class="dempet liten">Ditt lag</span></div>
       <ol class="rangering mittlag">${mitt.medlemmer.slice().sort((a, b) => b.poeng - a.poeng).map(r => `
-        <li class="${r.p.id === S.uid ? "meg" : ""}"><span style="min-width:0"><span class="navn" style="display:block">${esc(r.p.navn)}${eksternMerke(r.p)}</span>
-          <span class="under">${tid(r.min)} · ${r.dager} ${r.dager === 1 ? "dag" : "dager"} med poeng</span></span><span class="verdi tall">${r.poeng}<small>poeng</small></span></li>`).join("")}</ol>
+        <li class="${r.p.id === S.uid ? "meg" : ""}"><span style="min-width:0"><span class="navn" style="display:block">${esc(r.p.navn)}${eksternMerke(r.p)}</span></span><span class="verdi tall">${r.poeng}<small>poeng</small></span></li>`).join("")}</ol>
       ${kanBytte ? `<button type="button" class="lenkeknapp" id="forlat" style="margin-top:8px">Forlat laget</button>` : ""}</section>`;
   } else {
     html += `<section class="kort infokort"><h2>Du er ikke på et lag ennå</h2>
@@ -791,7 +836,10 @@ function tegnLister({ valg, info, tegn, med = () => true, topp = "", bunn = "" }
   if (!S.aksjon && valg.periode === "aksjon") valg.periode = "aar";
   const fra = valg.periode === "aksjon" ? S.aksjon.startdato : valg.periode === "maned" ? IDAG.slice(0, 8) + "01" : AARSTART;
   const til = valg.periode === "aksjon" ? (S.aksjon.sluttdato < IDAG ? S.aksjon.sluttdato : IDAG) : IDAG;
-  let rader = toppliste(fra, til).filter(r => med(r.p) && (!r.p.skjult || r.p.id === S.uid));
+  let rader = (S.skjermet ? listerader(valg.periode) : toppliste(fra, til)).filter(r => med(r.p) && synligFor(r.p));
+  // Listene for kvinner og menn viser kjønn, så bare admin og moderator har dem.
+  const visKjonn = !S.skjermet || kanModerere();
+  if (!visKjonn) valg.kjonn = "alle";
   if (valg.kjonn !== "alle") rader = rader.filter(r => r.p.kjonn === valg.kjonn);
   rader = rader.filter(r => kat.verdi(r) > 0 || r.p.id === S.uid);
   rader.sort((a, b) => kat.verdi(b) - kat.verdi(a) || b.min - a.min);
@@ -805,9 +853,9 @@ function tegnLister({ valg, info, tegn, med = () => true, topp = "", bunn = "" }
       <div class="segment" role="group" aria-label="Periode">
         ${[["aksjon", "Aksjonen"], ["maned", "Denne måneden"], ["aar", "I år"]].filter(([id]) => id !== "aksjon" || S.aksjon).map(([id, n]) => `<button type="button" data-periode="${id}" aria-pressed="${valg.periode === id}">${n}</button>`).join("")}
       </div>
-      <div class="segment" role="group" aria-label="Kjønn">
+      ${visKjonn ? `<div class="segment" role="group" aria-label="Kjønn">
         ${[["alle", "Alle"], ["kvinne", "Kvinner"], ["mann", "Menn"]].map(([id, n]) => `<button type="button" data-kjonn="${id}" aria-pressed="${valg.kjonn === id}">${n}</button>`).join("")}
-      </div>
+      </div>` : ""}
     </div>
     <section class="kort"><div class="kort-tittel"><h2>${kat.navn}</h2></div>
       <p class="dempet liten" style="margin:-4px 0 8px">${info[kat.id]}</p>
@@ -837,13 +885,14 @@ function interneLag() {
   const minDeler = S.regler.lag?.min_deler ?? 3;
   return lagresultat().map(l => {
     const m = l.medlemmer.filter(r => erIntern(r.p));
-    const sum = m.reduce((n, r) => n + r.poeng, 0), min = m.reduce((n, r) => n + r.min, 0);
-    return { ...l, medlemmer: m, sum, min, snitt: sum / Math.max(m.length, minDeler) };
-  }).filter(l => l.medlemmer.length).sort((a, b) => b.snitt - a.snitt || b.min - a.min);
+    const sk = l.skjulteInterne, antall = m.length + sk.antall;
+    const sum = m.reduce((n, r) => n + r.poeng, sk.poeng), min = synligTid(m);
+    return { ...l, medlemmer: m, antall, sum, min, snitt: sum / Math.max(antall, minDeler) };
+  }).filter(l => l.antall).sort((a, b) => b.snitt - a.snitt || b.min - a.min);
 }
 function visInternt() {
-  const interne = S.personer.filter(erIntern), ider = new Set(interne.map(p => p.id));
-  const uke = gyldige(S.okter).filter(o => ider.has(o.pid) && o.dato >= MANDAG && o.dato <= IDAG && o.min >= 10);
+  const interne = S.personer.filter(p => erIntern(p) && synligFor(p)), ider = new Set(interne.map(p => p.id));
+  const uke = (S.skjermet ? S.feed : gyldige(S.okter)).filter(o => ider.has(o.pid) && o.dato >= MANDAG && o.dato <= IDAG && o.min >= 10);
   const lag = S.aksjon ? interneLag() : [];
   const maks = Math.max(...lag.map(l => l.snitt), 1);
   const topp = `<section class="nokkeltall" aria-label="De interne denne uka">
@@ -853,7 +902,7 @@ function visInternt() {
   const bunn = S.aksjon ? `<section class="kort interne-lag"><div class="kort-tittel"><h2>Lagene internt</h2><span class="dempet liten">${esc(S.aksjon.navn)}</span></div>
       <p class="dempet liten" style="margin:-4px 0 8px">Bare poengene til de interne på laget teller her. Delt på antall interne, men aldri på færre enn ${S.regler.lag?.min_deler ?? 3}.</p>
       ${lag.length ? `<ol class="rangering">${lag.map((l, i) => `<li class="${l.id === S.lagAv.get(S.uid) ? "meg" : ""}"><span class="plass p${i + 1} tall">${i + 1}</span>
-        <span style="min-width:0"><span class="navn" style="display:block">${esc(l.navn)}</span><span class="under">${l.medlemmer.length} ${l.medlemmer.length === 1 ? "intern" : "interne"} · ${l.sum} poeng totalt</span>
+        <span style="min-width:0"><span class="navn" style="display:block">${esc(l.navn)}</span><span class="under">${l.antall} ${l.antall === 1 ? "intern" : "interne"} · ${l.sum} poeng totalt</span>
           <span class="lagstolpe" style="display:block"><i style="width:${l.snitt / maks * 100}%"></i></span></span>
         <span class="verdi tall">${l.snitt.toLocaleString("nb-NO", { maximumFractionDigits: 1 })}<small>snitt</small></span></li>`).join("")}</ol>`
         : `<p class="dempet">Ingen interne er på et lag ennå.</p>`}</section>` : "";
@@ -886,9 +935,15 @@ function personvernHtml() {
       </ul>
       <h3>Hvem ser hva</h3>
       <ul class="punkter">
-        <li><b>Alle innloggede</b>, også eksterne partnere, ser navn, firma eller lag, økter, poeng, tommel opp og kommentarer. Har du oppgitt kjønn, vises du i listen for kvinner eller menn.</li>
+        ${S.skjermet
+          ? `<li><b>Andre deltakere</b>, også eksterne partnere, ser navn, firma, lag, poeng og summene dine i listene.</li>
+        <li><b>I «Aktivitet i gjengen»</b> ser de øktene dine fra de siste ${FEED_DAGER} dagene: aktivitet, dag, varighet, distanse og beskrivelse, med tommel opp og kommentarer. Klokkeslett, reisevei, «sammen» og Strava-koblingen vises ikke.</li>
+        <li><b>Er dere begge interne</b>, ser dere også det om hverandre.</li>
+        <li><b>Skjuler du deg</b> under Profil, vises du ikke i listene eller i aktiviteten på Hjem. Laget ditt ser fortsatt navnet og poengene dine. Kommenterer eller heier du på andres økter, vises navnet ditt der.</li>
+        <li><b>E-posten, kjønnet og resten av øktene dine</b> er det bare du, admin og moderatorer som kan se.</li>`
+          : `<li><b>Alle innloggede</b>, også eksterne partnere, ser navn, firma eller lag, økter, poeng, tommel opp og kommentarer. Har du oppgitt kjønn, vises du i listen for kvinner eller menn.</li>
         <li><b>Skjuler du deg</b> under Profil, vises du ikke i listene eller i aktiviteten på Hjem. Laget ditt ser deg fortsatt.</li>
-        <li><b>E-posten din</b> vises ikke til andre i appen. Teknisk kan innloggede likevel hente ut e-post, profil og økter, også for dem som har skjult seg.</li>
+        <li><b>E-posten din</b> vises ikke til andre i appen. Teknisk kan innloggede likevel hente ut e-post, profil og økter, også for dem som har skjult seg.</li>`}
         <li><b>Admin og moderatorer</b> kan registrere, rette og slette økter for alle. Admin ser også en logg over økter som er endret eller slettet.</li>
         <li><b>Passordet og Strava-nøkkelen</b> er ikke synlige for andre deltakere.</li>
       </ul>
@@ -1022,7 +1077,7 @@ async function visProfil() {
         <div class="felt"><label for="p-navn">Navn</label><input id="p-navn" type="text" value="${esc(meg.navn)}"></div>
         <div class="felt"><label for="p-kjonn">Kjønn (valgfritt)</label>
           <select id="p-kjonn"><option value="">Vil ikke oppgi</option><option value="kvinne" ${meg.kjonn === "kvinne" ? "selected" : ""}>Kvinne</option><option value="mann" ${meg.kjonn === "mann" ? "selected" : ""}>Mann</option></select>
-          <span class="dempet liten">Brukes bare til kåringen av årets beste kvinne og mann.</span></div>
+          <span class="dempet liten">Brukes bare til kåringen av årets beste kvinne og mann.${S.skjermet ? " Bare du, admin og moderatorer ser det." : ""}</span></div>
         <label class="bryter" for="p-skjult"><span>Skjul meg i listene<small>Poengene dine teller fortsatt for laget</small></span><input id="p-skjult" type="checkbox" ${meg.skjult_i_lister ? "checked" : ""}></label>
         <button type="submit" class="knapp sek">Lagre profil</button>
       </form></section>
