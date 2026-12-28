@@ -28,6 +28,7 @@ Alle har samme passord: det du la inn som `STAGING_TEST_PASSORD` i GitHub.
 |---|---|
 | `test.ansatt@test.takstgruppen.as` | Vanlig ansatt (brukes av testene) |
 | `test.admin@test.takstgruppen.as` | Admin |
+| `test.moderator@test.takstgruppen.as` | Moderator |
 | `test.partner@test.takstgruppen.as` | Ekstern partner (Testpartner AS) |
 | `kari.kollega@test.takstgruppen.as`, `per.kollega@…`, `siri.kollega@…` | Kolleger med noen økter på «Testlaget», så listene ikke er tomme |
 

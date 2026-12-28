@@ -56,12 +56,26 @@ update public.deltakere d
   from (values
     ('test.ansatt@test.takstgruppen.as',  'Test Ansatt',  false, null),
     ('test.admin@test.takstgruppen.as',   'Test Admin',   true,  null),
+    ('test.moderator@test.takstgruppen.as', 'Test Moderator', false, null),
     ('test.partner@test.takstgruppen.as', 'Test Partner', false, null),
     ('kari.kollega@test.takstgruppen.as', 'Kari Kollega', false, 'kvinne'),
     ('per.kollega@test.takstgruppen.as',  'Per Kollega',  false, 'mann'),
     ('siri.kollega@test.takstgruppen.as', 'Siri Kollega', false, 'kvinne')
   ) v(epost, navn, admin, kjonn)
  where d.epost = v.epost;
+
+-- Moderator: bare test.moderator.
+update public.deltakere
+   set er_moderator = (epost = 'test.moderator@test.takstgruppen.as')
+ where epost like '%@test.takstgruppen.as';
+
+-- Intern og ekstern: Kari og Per er interne, partneren er ekstern, og
+-- resten er ikke valgt ennå.
+update public.deltakere
+   set tilknytning = case
+         when epost in ('kari.kollega@test.takstgruppen.as', 'per.kollega@test.takstgruppen.as') then 'intern'
+         when epost = 'test.partner@test.takstgruppen.as' then 'ekstern' end
+ where epost like '%@test.takstgruppen.as';
 
 -- 5) Eksempeldata, så listene og lagkonkurransen ikke er tomme:
 --    tre kolleger på laget «Testlaget» med noen økter de siste dagene.
