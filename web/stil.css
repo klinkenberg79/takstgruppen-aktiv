@@ -405,3 +405,33 @@ header.topp > div { flex: none; }
 .tilknytningsliste .segment { flex: none; }
 .tilknytningsliste .segment button { min-width: 74px; }
 .tilknytningsliste .segment button[aria-pressed="true"] { background: var(--primar); color: var(--flate); }
+
+/* ---------------------------------------------------------------------
+   Innlogging, skjemafelt og adminlister
+   --------------------------------------------------------------------- */
+input[type="text"], input[type="email"], input[type="password"], input[type="date"] { width: 100%; padding: 11px 12px; border: 1px solid var(--linje); border-radius: 10px; background: var(--flate); font-size: 1rem; }
+.innlogging { max-width: 420px; margin: 8vh auto 0; display: flex; flex-direction: column; gap: 16px; }
+.innlogging .merkevare { font-size: 1.1rem; }
+.laster { padding: 40vh 0 0; text-align: center; color: var(--dempet); }
+.lenkeknapp { background: none; border: 0; color: var(--primar); font-weight: 600; padding: 4px 0; text-align: left; }
+.infokort { background: var(--primar-myk); border-color: transparent; }
+.adminliste { list-style: none; margin: 0; padding: 0; font-size: .88rem; }
+.adminliste li { display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid var(--linje); }
+.adminliste li:first-child { border-top: 0; }
+.rad-knapper { display: flex; gap: 8px; flex-wrap: wrap; }
+.rad-knapper .knapp { width: auto; flex: 1 1 140px; }
+
+/* ---------------------------------------------------------------------
+   Demolinja øverst i demo.html, over selve appen
+   --------------------------------------------------------------------- */
+body > .demobanner { max-width: 488px; margin: 12px auto 0; flex-wrap: wrap; }
+body > .demobanner > span { flex: 1 1 260px; }
+.demovalg { display: flex; align-items: center; gap: 10px; flex: 1 1 auto; justify-content: space-between; }
+.demovalg label { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.demovalg select { width: auto; padding: 7px 10px; font-size: .85rem; }
+@media (max-width: 519.98px) { body > .demobanner { margin-inline: 16px; } }
+@media (min-width: 960px) {
+  body > .demobanner { max-width: 1160px; margin: 20px 40px 0 288px; }
+  .demovalg { flex: none; }
+  body:has(.innlogging) > .demobanner { margin-inline: auto; max-width: 760px; }
+}

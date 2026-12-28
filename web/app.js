@@ -9,6 +9,7 @@
 const cfg = window.TA_CONFIG || {};
 const $ = s => document.querySelector(s);
 const rot = document.getElementById("rot");
+const LAGER = cfg.lagerprefiks || "ta-";  // demoen har sine egne valg i nettleseren
 
 if (!cfg.supabaseUrl || cfg.supabaseUrl.includes("DITT-PROSJEKT") || !window.supabase) {
   // Ikke koblet til databasen ennå: vis demoen med testdata.
@@ -399,7 +400,7 @@ function visSide(ny, opts = {}) {
   document.querySelectorAll("nav.faner button, .infoknapp").forEach(b => b.dataset.side === ny ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
   ({ hjem: visHjem, registrer: visRegistrer, lag: visLag, lister: visLister, internt: visInternt, profil: visProfil, tavle: visTavle, info: visInfo })[ny]();
   window.scrollTo(0, 0);
-  try { if (ny !== "registrer") localStorage.setItem("ta-side", ny); } catch (e) {}
+  try { if (ny !== "registrer") localStorage.setItem(LAGER + "side", ny); } catch (e) {}
 }
 
 // Fanen «Internt» finnes bare for dem admin har merket som interne.
@@ -974,7 +975,7 @@ function visInternt() {
 // alltid stemmer med poengberegningen)
 // ---------------------------------------------------------------------
 // Personvern: hvem som svarer på spørsmål. Vises for alle deltakere.
-const PERSONVERN = { ansvarlig: "Takstgruppen", kontakt: "Bjørnar O. Klinkenberg", epost: "bjornar@takstgruppen.as" };
+const PERSONVERN = cfg.personvern || { ansvarlig: "Takstgruppen", kontakt: "Bjørnar O. Klinkenberg", epost: "bjornar@takstgruppen.as" };
 
 // Teksten skal stemme med det appen faktisk gjør. Oppdater den når det endres
 // hva som lagres, hvem som ser det, eller hvor databasen ligger.
@@ -1223,7 +1224,7 @@ function kobleSlettKonto() {
         slett.disabled = avbryt.disabled = ord.disabled = false; slett.textContent = "Slett for godt";
         return visToast(norskFeil(error));
       }
-      try { localStorage.removeItem("ta-side"); localStorage.removeItem("ta-strava-auto"); } catch (err) {}
+      try { localStorage.removeItem(LAGER + "side"); localStorage.removeItem(LAGER + "strava-auto"); } catch (err) {}
       await sb.auth.signOut({ scope: "local" });  // brukeren finnes ikke lenger på serveren
       visToast(stravaFeil ? "Kontoen din er slettet. Strava svarte ikke, så fjern gjerne appen i innstillingene i Strava også." : "Kontoen din er slettet");
     });
@@ -1643,8 +1644,8 @@ async function start(session) {
   }
   byggSkall();
   const stravaMelding = stravaTilbakemelding();
-  if (stravaMelding) { try { localStorage.setItem("ta-side", "profil"); } catch (e) {} setTimeout(() => visToast(stravaMelding), 300); }
-  let s = "hjem"; try { const l = localStorage.getItem("ta-side"); if (SIDETITLER[l] && !(l === "tavle" && !visTavleknapp())) s = l; } catch (e) {}
+  if (stravaMelding) { try { localStorage.setItem(LAGER + "side", "profil"); } catch (e) {} setTimeout(() => visToast(stravaMelding), 300); }
+  let s = "hjem"; try { const l = localStorage.getItem(LAGER + "side"); if (SIDETITLER[l] && !(l === "tavle" && !visTavleknapp())) s = l; } catch (e) {}
   visSide(s);
   if (!stravaMelding) stravaAutoHent();
 }
@@ -1654,11 +1655,11 @@ async function start(session) {
 let stravaHenter = false;
 async function stravaAutoHent() {
   if (!S.meg?.strava_athlete_id || stravaHenter) return;
-  let sist = 0; try { sist = Number(localStorage.getItem("ta-strava-auto") || 0); } catch (e) {}
+  let sist = 0; try { sist = Number(localStorage.getItem(LAGER + "strava-auto") || 0); } catch (e) {}
   if (Date.now() - sist < 10 * 60e3) return;
   stravaHenter = true;
   try {
-    try { localStorage.setItem("ta-strava-auto", String(Date.now())); } catch (e) {}
+    try { localStorage.setItem(LAGER + "strava-auto", String(Date.now())); } catch (e) {}
     const r = await strava("hent");
     if (r.nye || r.oppdatert) {
       if (side === "registrer") await lastData();  // ikke forstyrr et skjema som fylles ut

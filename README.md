@@ -19,7 +19,8 @@ Nettleseren snakker direkte med Supabase. Alle tilgangsregler ligger i databasen
 web/                     Det som publiseres på GitHub Pages
   index.html, app.js     Appen, koblet til Supabase (viser demoen til config.js er fylt ut)
   stil.css               Felles utseende
-  demo.html              Demo med testdata, uten database
+  demo.html              Demo med testdata: samme app.js og stil.css, uten database
+  demo-data.js           Testdataene, og det som tar plassen til Supabase i demoen
   config.js              Supabase-adresse og offentlig nøkkel
 supabase/
   migrations/            Databaseskjema, kjøres i rekkefølge
