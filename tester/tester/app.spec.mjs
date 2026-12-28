@@ -1,5 +1,5 @@
 // Brukertester: slik en deltaker, en ekstern partner og en admin bruker appen.
-import { test, expect, loggInn, gaTil, toast, registrerOkt, BRUKER, PASSORD } from "./hjelp.mjs";
+import { test, expect, loggInn, gaTil, aapneTavla, toast, registrerOkt, BRUKER, PASSORD } from "./hjelp.mjs";
 
 test.describe("Innlogging", () => {
   test("feil passord gir en forståelig feilmelding", async ({ page }) => {
@@ -34,7 +34,7 @@ test.describe("Info", () => {
     await loggInn(page, BRUKER.ansatt);
     // Mobil: i-knappen øverst. PC: «Info» i sidemenyen.
     const pc = await page.locator('nav.faner button[data-side="info"]').isVisible();
-    await page.locator(pc ? 'nav.faner button[data-side="info"]' : ".infoknapp").click();
+    await page.locator(pc ? 'nav.faner button[data-side="info"]' : '.infoknapp[data-side="info"]').click();
     await expect(page.locator("#sidetittel")).toHaveText("Om appen");
     await expect(page.getByRole("heading", { name: "Slik får du poeng" })).toBeVisible();
     await expect(page.locator("main")).toContainText("Maks 5 poeng per dag.");
@@ -278,7 +278,71 @@ test.describe("Feed", () => {
   });
 });
 
+test.describe("Oppslagstavle", () => {
+  test("deltaker leser tavla, men ser ingen redigering @pc", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    await aapneTavla(page);
+    await expect(page.locator("#sidetittel")).toHaveText("Oppslagstavle");
+    await expect(page.locator(".oppslag li").first()).toBeVisible();
+    await expect(page.locator("#oppslagskjema")).toHaveCount(0);
+    await expect(page.locator("[data-endre-oppslag], [data-slett-oppslag]")).toHaveCount(0);
+  });
+
+  test("admin legger ut, endrer og sletter et oppslag @pc", async ({ page }) => {
+    await loggInn(page, BRUKER.admin);
+    await aapneTavla(page);
+    const rad = page.locator(".oppslag li", { hasText: "Prøveoppslag" });
+    await expect(rad).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Legg ut" }).click();
+    await expect(toast(page)).toHaveText("Skriv en tittel.");
+    await page.getByLabel("Tittel").fill("Prøveoppslag <b>1</b>");
+    await page.getByLabel("Beskrivelse (valgfri)").fill("Første linje\nAndre linje");
+    await page.getByLabel("Status").selectOption("planlagt");
+    await page.getByRole("button", { name: "Legg ut" }).click();
+    await expect(toast(page)).toHaveText("Oppslaget er lagt ut");
+    await expect(page.locator('[data-status="planlagt"] li', { hasText: "Prøveoppslag <b>1</b>" })).toContainText("Andre linje");
+
+    await rad.getByRole("button", { name: "Endre" }).click();
+    await expect(page.getByLabel("Tittel")).toHaveValue("Prøveoppslag <b>1</b>");
+    await page.getByLabel("Status").selectOption("ferdig");
+    await page.getByRole("button", { name: "Lagre endringer" }).click();
+    await expect(toast(page)).toHaveText("Oppslaget er lagret");
+    await expect(page.locator('[data-status="ferdig"] li', { hasText: "Prøveoppslag" })).toHaveCount(1);
+    await expect(rad).toHaveCount(1);
+
+    await rad.getByRole("button", { name: "Slett" }).click();
+    await page.getByRole("button", { name: "Ja, slett" }).click();
+    await expect(toast(page)).toHaveText("Oppslaget er slettet");
+    await expect(rad).toHaveCount(0);
+  });
+
+  test("tavla er skjult hvis databasen ikke er oppdatert ennå", async ({ page }) => {
+    await page.route("**/rest/v1/oppslag*", r => r.fulfill({ status: 404, contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" }, body: '{"code":"PGRST205","message":"Could not find the table"}' }));
+    await loggInn(page, BRUKER.admin);
+    await expect(page.locator(".infoknapp")).toHaveCount(1);
+    await expect(page.locator('nav.faner button[data-side="tavle"]')).toHaveCount(0);
+  });
+});
+
 test.describe("Tilganger", () => {
+  test("vanlig deltaker kan ikke skrive på oppslagstavla", async ({ page }) => {
+    await loggInn(page, BRUKER.partner);
+    const svar = await page.evaluate(async () => {
+      const o = S.oppslag[0];
+      const nytt = await sb.from("oppslag").insert({ tittel: "Prøveoppslag fra feil person" });
+      const endre = await sb.from("oppslag").update({ tittel: "Prøveoppslag kapret" }).eq("id", o.id).select("id");
+      const slett = await sb.from("oppslag").delete().eq("id", o.id).select("id");
+      const { data } = await sb.from("oppslag").select("tittel").eq("id", o.id).single();
+      return { nyttFeil: !!nytt.error, endret: endre.data?.length ?? 0, slettet: slett.data?.length ?? 0, foer: o.tittel, etter: data?.tittel };
+    });
+    expect(svar.nyttFeil).toBe(true);
+    expect(svar.endret).toBe(0);
+    expect(svar.slettet).toBe(0);
+    expect(svar.etter).toBe(svar.foer);
+  });
+
   test("vanlig deltaker kan ikke endre eller slette aksjoner", async ({ page }) => {
     await loggInn(page, BRUKER.ansatt);
     await gaTil(page, "profil");

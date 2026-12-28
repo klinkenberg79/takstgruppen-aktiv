@@ -35,6 +35,9 @@ where not exists (select 1 from public.aksjoner where navn = 'Testaksjon (stagin
 -- Rester etter testen som oppretter, endrer og sletter en aksjon.
 delete from public.aksjoner where navn like 'Prøveaksjon%';
 
+-- Rester etter testen av oppslagstavla.
+delete from public.oppslag where tittel like 'Prøveoppslag%';
+
 -- 3) Nullstill testbrukernes data, så hver testkjøring starter likt.
 delete from public.lag
  where opprettet_av in (select id from public.deltakere where epost like '%@test.takstgruppen.as');

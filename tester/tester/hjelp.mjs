@@ -36,6 +36,11 @@ export async function gaTil(page, side) {
   await page.locator(`nav.faner button[data-side="${side}"]`).click();
 }
 
+// Mobil: knapp øverst. PC: «Oppslagstavle» i sidemenyen.
+export async function aapneTavla(page) {
+  await page.locator('[data-side="tavle"]:is(button):visible').click();
+}
+
 export const toast = page => page.locator(".toast");
 
 export async function registrerOkt(page, { type, min, km, reisevei, beskrivelse }) {
