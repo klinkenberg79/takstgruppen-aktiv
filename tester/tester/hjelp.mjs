@@ -5,6 +5,7 @@ export const BRUKER = {
   ansatt: "test.ansatt@test.takstgruppen.as",
   admin: "test.admin@test.takstgruppen.as",
   partner: "test.partner@test.takstgruppen.as",
+  intern: "kari.kollega@test.takstgruppen.as",
 };
 
 // Alle tester feiler hvis appen krasjer med en JavaScript-feil.

@@ -238,6 +238,68 @@ test.describe("Admin: aksjoner", () => {
   });
 });
 
+test.describe("Intern og ekstern", () => {
+  const fane = page => page.locator('nav.faner button[data-side="internt"]');
+
+  test("intern ser egen oversikt med bare de interne @pc", async ({ page }) => {
+    await loggInn(page, BRUKER.intern);
+    await gaTil(page, "internt");
+    await expect(page.locator("#sidetittel")).toHaveText("Internt");
+    await page.getByRole("button", { name: "Mest tid" }).click();
+    const liste = page.locator("ol.rangering").first();
+    await expect(liste.locator("li")).toHaveCount(2);
+    await expect(liste.locator("li").first()).toContainText("Kari Kollega");
+    await expect(liste).toContainText("Per Kollega");
+    await expect(page.locator("main")).not.toContainText("Siri Kollega");
+    await expect(page.locator(".interne-lag li", { hasText: "Testlaget" })).toContainText("2 interne");
+  });
+
+  test("ekstern og de uten valg ser ikke fanen", async ({ page }) => {
+    for (const epost of [BRUKER.partner, BRUKER.ansatt]) {
+      await loggInn(page, epost);
+      await expect(fane(page)).toBeHidden();
+      // Heller ikke hvis siden er husket fra før.
+      await page.evaluate(() => localStorage.setItem("ta-side", "internt"));
+      await page.reload();
+      await expect(page.locator("#sidetittel")).toHaveText("Hjem");
+      await gaTil(page, "profil");
+      await expect(page.getByRole("heading", { name: "Admin: intern og ekstern" })).toHaveCount(0);
+      await page.evaluate(() => localStorage.removeItem("ta-side"));
+      await page.getByRole("button", { name: "Logg ut" }).click();
+      await expect(page.getByRole("heading", { name: "Logg inn" })).toBeVisible();
+    }
+  });
+
+  test("admin merker brukere, og valget er lagret @pc", async ({ page }) => {
+    await loggInn(page, BRUKER.admin);
+    await expect(fane(page)).toBeHidden();
+    await gaTil(page, "profil");
+    const valg = (navn, verdi) => page.getByRole("group", { name: navn }).getByRole("button", { name: verdi });
+
+    await valg("Siri Kollega", "Intern").click();
+    await expect(valg("Siri Kollega", "Intern")).toHaveAttribute("aria-pressed", "true");
+    await expect(valg("Siri Kollega", "Ekstern")).toHaveAttribute("aria-pressed", "false");
+
+    // Admin får fanen med en gang når admin merker seg selv.
+    await valg("Test Admin", "Intern").click();
+    await expect(fane(page)).toBeVisible();
+
+    await page.reload();
+    await gaTil(page, "profil");
+    await expect(valg("Siri Kollega", "Intern")).toHaveAttribute("aria-pressed", "true");
+    await gaTil(page, "internt");
+    await page.getByRole("button", { name: "Mest tid" }).click();
+    await expect(page.locator("ol.rangering").first()).toContainText("Siri Kollega");
+
+    // Til ekstern igjen, så de andre testene får samme utgangspunkt på mobil og PC.
+    await gaTil(page, "profil");
+    await valg("Siri Kollega", "Ekstern").click();
+    await expect(toast(page)).toHaveText("Siri Kollega er ekstern");
+    await valg("Test Admin", "Ekstern").click();
+    await expect(fane(page)).toBeHidden();
+  });
+});
+
 test.describe("Feed", () => {
   test("heier på en kollega, kommenterer og sletter kommentaren @pc", async ({ page }) => {
     await loggInn(page, BRUKER.ansatt);
@@ -279,6 +341,17 @@ test.describe("Feed", () => {
 });
 
 test.describe("Tilganger", () => {
+  test("vanlig deltaker kan ikke gjøre seg selv intern", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    const svar = await page.evaluate(async () => {
+      const rpc = await sb.rpc("sett_tilknytning", { p_deltaker_id: S.uid, p_tilknytning: "intern" });
+      const direkte = await sb.from("deltakere").update({ tilknytning: "intern" }).eq("id", S.uid).select("id");
+      const { data } = await sb.from("deltakere").select("tilknytning").eq("id", S.uid).single();
+      return { rpcFeil: !!rpc.error, direkteFeil: !!direkte.error, tilknytning: data.tilknytning };
+    });
+    expect(svar).toEqual({ rpcFeil: true, direkteFeil: true, tilknytning: null });
+  });
+
   test("vanlig deltaker kan ikke endre eller slette aksjoner", async ({ page }) => {
     await loggInn(page, BRUKER.ansatt);
     await gaTil(page, "profil");
