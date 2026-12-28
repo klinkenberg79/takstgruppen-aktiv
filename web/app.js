@@ -604,12 +604,54 @@ function kobleFeed() {
 // ---------------------------------------------------------------------
 // Registrer / endre økt
 // ---------------------------------------------------------------------
+// Aktivitetsvalget viser de fem vanligste først. Resten ligger under «Mer».
+// Har deltakeren registrert få ulike aktiviteter, fylles det på med standardvalgene.
+const STANDARDTYPER = ["sykkel", "gatur", "styrke", "golf", "lop"];
+const ANTALL_VANLIGE = 5;
+function vanligsteForst(typer, okter) {
+  const antall = new Map();
+  for (const o of okter) antall.set(o.type, (antall.get(o.type) || 0) + 1);
+  const standard = t => { const i = STANDARDTYPER.indexOf(t.kode); return i < 0 ? STANDARDTYPER.length : i; };
+  return typer.slice().sort((a, b) => (antall.get(b.kode) || 0) - (antall.get(a.kode) || 0) || standard(a) - standard(b));
+}
+
+// Tegner aktivitetsvalget i #typevalg. hentTyper gir typene med de vanligste først.
+function kobleTypevalg(hentTyper, valgt, vedValg) {
+  const boks = $("#typevalg");
+  let aapen = false, valgtSelv = !!valgt;
+  const tegn = () => {
+    const typer = hentTyper();
+    if (!valgtSelv) valgt = typer[0]?.kode;
+    const synlige = typer.slice(0, ANTALL_VANLIGE);
+    // Et valg fra «Mer» tar den siste av de fem plassene, så det alltid synes.
+    if (!synlige.some(t => t.kode === valgt)) synlige[synlige.length - 1] = typer.find(t => t.kode === valgt);
+    const resten = typer.filter(t => !synlige.includes(t));
+    const rute = t => `<label><input type="radio" name="type" value="${esc(t.kode)}" ${t.kode === valgt ? "checked" : ""}><span class="okt-ikon" style="width:30px;height:30px;font-size:.7rem;background:color-mix(in srgb, ${GRUPPEFARGE[t.gruppe]} 16%, transparent);color:${GRUPPEFARGE[t.gruppe]}">${esc(t.kort)}</span>${esc(t.navn)}</label>`;
+    boks.innerHTML = `<legend>Aktivitet</legend>${synlige.map(rute).join("")}
+      ${resten.length ? `<button type="button" class="typemer" aria-expanded="${aapen}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>${aapen ? "Skjul" : "Mer"}</button>` : ""}
+      ${aapen ? resten.map(rute).join("") : ""}`;
+  };
+  boks.addEventListener("click", e => {
+    if (e.target.closest(".typemer")) { aapen = !aapen; tegn(); boks.querySelector(".typemer").focus(); return; }
+    // Trykk på en rute mens «Mer» er åpen: velg den og lukk. Piltastene treffer selve
+    // radioknappen, og da blir listen stående åpen så man kan bla videre.
+    const rute = e.target.closest("label");
+    if (!aapen || !rute || e.target.matches("input")) return;
+    e.preventDefault();
+    valgt = rute.querySelector("input").value; valgtSelv = true; aapen = false;
+    tegn(); boks.querySelector("input:checked").focus(); vedValg();
+  });
+  boks.addEventListener("change", e => { valgt = e.target.value; valgtSelv = true; });
+  tegn();
+  return tegn;
+}
+
 function visRegistrer() {
   const o = redigerId ? S.okter.find(x => x.id === redigerId) : null;
   const kanAlle = kanModerere();   // admin og moderator: alle deltakere, uten frist
   let pid = o ? o.pid : regFor || S.uid;   // hvem økten gjelder (admin og moderator kan velge andre)
   const naa = new Date();
-  const v = o || { type: S.typer[0]?.kode, dato: IDAG, start: `${pad(naa.getHours())}:${pad(naa.getMinutes())}`, min: 30, km: null, rv: false, sm: false, notat: "" };
+  const v = o || { type: null, dato: IDAG, start: `${pad(naa.getHours())}:${pad(naa.getMinutes())}`, min: 30, km: null, rv: false, sm: false, notat: "" };
   const datoer = Array.from({ length: fristDager() + 1 }, (_, n) => leggTil(IDAG, -n));
   if (o && !datoer.includes(o.dato)) datoer.push(o.dato);
   const tidligst = `${Number(AARSTART.slice(0, 4)) - 1}-01-01`;   // fanger opp feil årstall når fristen ikke gjelder
@@ -621,9 +663,7 @@ function visRegistrer() {
       ${kanAlle && !o ? `<div class="felt"><label for="f-deltaker">Registrer for</label>
         <select id="f-deltaker"><option value="${esc(S.uid)}">Meg selv</option>${personer.filter(p => p.id !== S.uid).map(p => `<option value="${esc(p.id)}" ${p.id === pid ? "selected" : ""}>${esc(p.navn)}</option>`).join("")}</select></div>` : ""}
       ${o && pid !== S.uid ? `<p style="margin:0">Økten tilhører <b>${esc(person(pid)?.navn || "Ukjent")}</b>.</p>` : ""}
-      <fieldset class="typevalg"><legend>Aktivitet</legend>
-        ${typer.map(t => `<label><input type="radio" name="type" value="${esc(t.kode)}" ${t.kode === v.type ? "checked" : ""}><span class="okt-ikon" style="width:30px;height:30px;font-size:.7rem;background:color-mix(in srgb, ${GRUPPEFARGE[t.gruppe]} 16%, transparent);color:${GRUPPEFARGE[t.gruppe]}">${esc(t.kort)}</span>${esc(t.navn)}</label>`).join("")}
-      </fieldset>
+      <fieldset class="typevalg" id="typevalg"></fieldset>
       <fieldset class="felt" style="border:0;padding:0;margin:0"><legend>Dato</legend>
         <div class="datovalg">${datoer.map(d => `<label><input type="radio" name="dato" value="${d}" ${d === v.dato ? "checked" : ""}>${esc(pentDato(d))}</label>`).join("")}${kanAlle ? `<label><input type="radio" name="dato" value="annen">Annen dato</label>` : ""}</div>
         ${kanAlle ? `<div class="felt" id="annendato" hidden><label for="f-dato">Velg dato</label><input id="f-dato" type="date" min="${tidligst}" max="${IDAG}"></div>` : ""}
@@ -649,6 +689,8 @@ function visRegistrer() {
     ${kanAlle && !o ? `<div id="deltakerokter"></div>` : ""}`;
 
   const skjema = $("#oktskjema");
+  // Teller øktene til den det registreres for, både manuelle og fra Strava.
+  const tegnTyper = kobleTypevalg(() => vanligsteForst(typer, gyldige(S.okter.filter(x => x.pid === pid))), v.type, () => oppdaterForhand());
   const valgtDato = () => {
     const d = skjema.querySelector("input[name=dato]:checked")?.value || IDAG;
     return d === "annen" ? $("#f-dato").value : d;
@@ -690,7 +732,7 @@ function visRegistrer() {
   };
   // Etter lagring: egne økter vises på Hjem, andres i listen under skjemaet.
   const tilbake = () => pid === S.uid ? oppdater("hjem") : oppdater("registrer", { deltaker: pid });
-  $("#f-deltaker")?.addEventListener("change", e => { pid = e.target.value; visDeltakerokter(); });
+  $("#f-deltaker")?.addEventListener("change", e => { pid = e.target.value; tegnTyper(); visDeltakerokter(); });
   skjema.addEventListener("change", e => {
     if (e.target.name !== "dato" || !$("#annendato")) return;
     $("#annendato").hidden = e.target.value !== "annen";
@@ -1009,7 +1051,7 @@ function visInfo() {
     <section class="kort">
       <h2>Registrere økter</h2>
       <h3>Manuelt</h3>
-      <p class="dempet liten">Trykk <b>Registrer</b>, velg aktivitet, dag, starttid og hvor mange minutter du holdt på. Distanse er valgfritt, men trengs for kilometerlistene. Skriv gjerne en kort beskrivelse av økten. Kryss av for aktiv reisevei og sammen med noen hvis det passer. Du ser med en gang hvor mange poeng økten gir.</p>
+      <p class="dempet liten">Trykk <b>Registrer</b>, velg aktivitet, dag, starttid og hvor mange minutter du holdt på. Aktivitetene du bruker mest, vises først, og resten ligger under <b>Mer</b>. Distanse er valgfritt, men trengs for kilometerlistene. Skriv gjerne en kort beskrivelse av økten. Kryss av for aktiv reisevei og sammen med noen hvis det passer. Du ser med en gang hvor mange poeng økten gir.</p>
       <p class="dempet liten">Du kan registrere økter inntil ${R.frist_dager} dager tilbake i tid. Trykk på en økt på Hjem for å endre eller slette den.</p>
       <h3>Fra Strava</h3>
       <p class="dempet liten">Gå til <b>Profil</b> og trykk <b>Connect with Strava</b>. Etter det kommer nye økter inn av seg selv, og du kan trykke <b>Hent nå</b> hvis du ikke vil vente. Bare aktivitetstype, tid, distanse og navnet på økten lagres, aldri kart, GPS-spor eller puls.</p>
