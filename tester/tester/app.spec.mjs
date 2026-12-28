@@ -39,6 +39,8 @@ test.describe("Info", () => {
     await expect(page.getByRole("heading", { name: "Slik får du poeng" })).toBeVisible();
     await expect(page.locator("main")).toContainText("Maks 5 poeng per dag.");
     await expect(page.getByRole("heading", { name: "Fra Strava" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Personvern" })).toBeVisible();
+    await expect(page.locator("#personvern")).toContainText("Dette lagres om deg");
   });
 });
 

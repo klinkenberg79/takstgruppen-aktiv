@@ -740,6 +740,41 @@ function visLister() {
 // Info: hvordan appen virker (tallene hentes fra reglene, så teksten
 // alltid stemmer med poengberegningen)
 // ---------------------------------------------------------------------
+// Personvern: fyll inn navn, e-post eller telefon til den som svarer på
+// spørsmål. Er feltet tomt, viser siden til admin.
+const PERSONVERN = { ansvarlig: "Takstgruppen", kontakt: "" };
+
+// Teksten skal stemme med det appen faktisk gjør. Oppdater den når det endres
+// hva som lagres, hvem som ser det, eller hvor databasen ligger.
+function personvernHtml() {
+  const kontakt = PERSONVERN.kontakt ? esc(PERSONVERN.kontakt) : "admin for appen";
+  return `<section class="kort" id="personvern">
+      <h2>Personvern</h2>
+      <p class="dempet liten">${esc(PERSONVERN.ansvarlig)} er ansvarlig for opplysningene i appen. De brukes til å regne poeng, vise lag og lister, kåre vinnere og trekke premier.</p>
+      <h3>Dette lagres om deg</h3>
+      <ul class="punkter">
+        <li><b>Profil:</b> navn, e-post, firma, om du er ansatt eller ekstern, og kjønn hvis du oppgir det.</li>
+        <li><b>Økter:</b> aktivitet, dato, starttid, varighet, distanse, beskrivelse, og om økten var reisevei eller sammen med noen.</li>
+        <li><b>Deltakelse:</b> påmelding, lag, tommel opp og kommentarer.</li>
+        <li><b>Strava, hvis du kobler til:</b> Strava-id-en din og en nøkkel som lar appen hente nye økter. Kart, GPS-spor og puls lagres ikke. Gir du appen tilgang til private aktiviteter, blir også de hentet og vist her.</li>
+      </ul>
+      <h3>Hvem ser hva</h3>
+      <ul class="punkter">
+        <li><b>Alle innloggede</b>, også eksterne partnere, ser navn, firma eller lag, økter, poeng, tommel opp og kommentarer. Har du oppgitt kjønn, vises du i listen for kvinner eller menn.</li>
+        <li><b>Skjuler du deg</b> under Profil, vises du ikke i listene eller i aktiviteten på Hjem. Laget ditt ser deg fortsatt.</li>
+        <li><b>E-posten din</b> vises ikke til andre i appen. Teknisk kan innloggede likevel hente ut e-post, profil og økter, også for dem som har skjult seg.</li>
+        <li><b>Admin</b> kan se, rette og slette økter, og ser en logg over økter som er endret eller slettet.</li>
+        <li><b>Passordet og Strava-nøkkelen</b> er ikke synlige for andre deltakere.</li>
+      </ul>
+      <h3>Hvor opplysningene ligger</h3>
+      <p class="dempet liten">Databasen og innloggingen ligger hos Supabase, på servere i Irland. Nettsiden hentes fra GitHub, og skrifter og programkode fra Google og jsDelivr. De kan da se IP-adressen din. Appen har ingen reklame eller sporing, og nettleseren husker bare innloggingen og noen enkle valg.</p>
+      <h3>Hvor lenge de lagres</h3>
+      <p class="dempet liten">Opplysningene blir liggende til du eller admin sletter dem. Kobler du fra Strava, slettes nøkkelen, men øktene som er hentet blir liggende. Loggen over endrede og slettede økter tømmes ikke automatisk.</p>
+      <h3>Dine rettigheter</h3>
+      <p class="dempet liten">Du kan be om innsyn, få en kopi, få feil rettet, protestere mot bruken og få kontoen og opplysningene dine slettet. Ta kontakt med <b>${kontakt}</b>. Du kan også klage til <a href="https://www.datatilsynet.no" target="_blank" rel="noopener">Datatilsynet</a>.</p>
+    </section>`;
+}
+
 function visInfo() {
   const R = S.regler;
   const lag = R.lag || {}, trapp = R.tidstrapp, b = R.bonus || {};
@@ -825,7 +860,9 @@ function visInfo() {
     <section class="kort">
       <h2>Appen på mobilen</h2>
       <p class="dempet liten">Legg appen på hjemskjermen, så åpner den som en vanlig app med Takstgruppen Aktiv-ikonet. På iPhone: åpne siden i Safari, trykk <b>Del</b> og velg <b>Legg til på Hjem-skjerm</b>. På Android: åpne siden i Chrome, trykk på menyen og velg <b>Legg til på startskjermen</b>.</p>
-    </section>${S.meg?.er_admin ? `
+    </section>
+
+    ${personvernHtml()}${S.meg?.er_admin ? `
 
     <section class="kort">
       <h2>For admin</h2>
