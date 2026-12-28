@@ -61,6 +61,8 @@ Visninger og funksjoner:
 - `lagresultat`: snittpoeng per lag, delt på minst 3.
 - `toppliste(fra, til)`: helårslister for valgfri periode (år, måned, aksjon).
 - `sett_moderator(id, ja/nei)`: admin velger moderatorer (`deltakere.er_moderator`). De kan rette økter og lag for alle, men ikke endre innstillinger. Sjekkes med `app.kan_moderere()`.
+- `deltakerliste()`: det alle innloggede kan se om hverandre (navn, firma, ansatt/ekstern). E-post og kjønn ligger i `deltakere`, som bare deltakeren selv og admin kan lese.
+- `skjulte_lagbidrag(aksjon)`: poengene skjulte deltakere gir laget sitt. Øktene deres ses bare av dem selv, moderator og admin. Visningene over viser derfor alle deltakere bare for admin.
 - `vurder_flagg(id, godkjent)`: admin eller moderator godkjenner eller sletter en flagget økt.
 - `slett_min_konto()`: deltakeren sletter seg selv og alle data.
 

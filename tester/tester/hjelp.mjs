@@ -6,6 +6,7 @@ export const BRUKER = {
   admin: "test.admin@test.takstgruppen.as",
   moderator: "test.moderator@test.takstgruppen.as",
   partner: "test.partner@test.takstgruppen.as",
+  siri: "siri.kollega@test.takstgruppen.as",
   intern: "kari.kollega@test.takstgruppen.as",
 };
 

@@ -95,6 +95,14 @@ test.describe("Deltaker", () => {
     const rader = page.locator("ol.rangering > li");
     await expect(rader.first()).toContainText("Siri Kollega");
     await expect(page.locator("ol.rangering")).toContainText("Kari Kollega");
+    // Listene for kvinner og menn viser kjønn og er bare for admin.
+    await expect(page.getByRole("button", { name: "Menn" })).toHaveCount(0);
+  });
+
+  test("admin har listene for kvinner og menn", async ({ page }) => {
+    await loggInn(page, BRUKER.admin);
+    await gaTil(page, "lister");
+    await page.getByRole("button", { name: "Mest tid" }).click();
     await page.getByRole("button", { name: "Menn" }).click();
     await expect(page.locator("ol.rangering")).not.toContainText("Kari Kollega");
     await expect(page.locator("ol.rangering")).toContainText("Per Kollega");
@@ -595,5 +603,99 @@ test.describe("Tilganger", () => {
     expect(svar.falskKommFeil).toBe(true);
     expect(svar.endreFeil).toBe(true);
     expect(svar.tekst).toBe("Sterkt, Kari!");
+  });
+});
+
+test.describe("Innsyn", () => {
+  const skjul = (page, ja) => page.evaluate(async x =>
+    (await sb.from("deltakere").update({ skjult_i_lister: x }).eq("id", S.uid)).error, ja);
+  const loggUt = async page => {
+    await gaTil(page, "profil");
+    await page.getByRole("button", { name: "Logg ut" }).click();
+    await expect(page.getByRole("heading", { name: "Logg inn" })).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem("ta-side"));
+  };
+  // Det brukeren får ut av databasen om Siri og Kari, forbi appen.
+  const hentUt = (page, siri) => page.evaluate(async id => {
+    const antall = async (tabell, kolonne = "deltaker_id") => (await sb.from(tabell).select("*").eq(kolonne, id)).data.length;
+    return {
+      profiler: (await sb.from("deltakere").select("epost, kjonn")).data.length,
+      iListen: (await sb.rpc("deltakerliste")).data.find(p => p.id === id) ?? null,
+      okter: await antall("aktiviteter"), gyldige: await antall("aktiviteter_gyldige"), dagspoeng: await antall("dagspoeng"),
+      pameldt: await antall("aksjonsdeltakere"), lag: await antall("lagmedlemmer"),
+      topp: (await sb.rpc("toppliste", { fra: AARSTART, til: IDAG })).data.filter(r => r.deltaker_id === id).length,
+      bidrag: (await sb.rpc("skjulte_lagbidrag", { p_aksjon_id: S.aksjon.id })).data,
+      laget: (({ antall, sum, min, snitt }) => ({ antall, sum, min, snitt }))(lagresultat().find(l => l.navn === "Testlaget")),
+    };
+  }, siri);
+
+  test("e-post og kjønn kan bare leses av en selv og admin", async ({ page }) => {
+    for (const epost of [BRUKER.ansatt, BRUKER.moderator]) {
+      await loggInn(page, epost);
+      const svar = await page.evaluate(async () => ({
+        profiler: (await sb.from("deltakere").select("id, epost, kjonn, strava_athlete_id")).data.map(p => p.id === S.uid),
+        felter: Object.keys((await sb.rpc("deltakerliste")).data[0]).sort(),
+        kari: person(S.personer.find(p => p.navn === "Kari Kollega").id),
+      }));
+      expect(svar.profiler).toEqual([true]);
+      expect(svar.felter).toEqual(["firma", "id", "navn", "skjult_i_lister", "tilknytning", "type"]);
+      expect(svar.kari.epost).toBeUndefined();
+      expect(svar.kari.kjonn).toBeUndefined();
+      await loggUt(page);
+    }
+    await loggInn(page, BRUKER.admin);
+    const kari = await page.evaluate(() => S.personer.find(p => p.navn === "Kari Kollega"));
+    expect(kari).toMatchObject({ epost: BRUKER.intern, kjonn: "kvinne" });
+  });
+
+  test("skjult deltaker ses bare av seg selv, moderator og admin, men teller for laget", async ({ page }) => {
+    test.setTimeout(120_000);
+    await loggInn(page, BRUKER.siri);
+    const siri = await page.evaluate(() => S.uid);
+    const foer = await hentUt(page, siri);
+    expect(await skjul(page, true)).toBeNull();
+    try {
+      // Siri ser fortsatt seg selv
+      await page.reload();
+      await expect(page.locator("#sidetittel")).toHaveText("Hjem");
+      expect(await hentUt(page, siri)).toMatchObject({ okter: foer.okter, bidrag: [], laget: foer.laget });
+      await loggUt(page);
+
+      // En på et annet lag: ingen data, men lagsummen er den samme. Navnet er
+      // med fordi Siri har kommentert Karis økt.
+      await loggInn(page, BRUKER.ansatt);
+      const andre = await hentUt(page, siri);
+      expect(andre).toMatchObject({ profiler: 1, okter: 0, gyldige: 0, dagspoeng: 0, pameldt: 0, lag: 0, topp: 0, laget: foer.laget });
+      expect(andre.iListen).toEqual({ id: siri, navn: "Siri Kollega", type: null, firma: null, tilknytning: null, skjult_i_lister: true });
+      expect(andre.bidrag).toHaveLength(1);
+      expect(andre.bidrag[0]).toMatchObject({ deltaker_id: null, navn: null, antall: 1 });
+      await expect(page.locator(".feed-post .feed-topp", { hasText: "Siri Kollega" })).toHaveCount(0);
+      await expect(page.locator(".feed-kommentarer", { hasText: "Sterkt, Kari!" })).toContainText("Siri Kollega");
+      await gaTil(page, "lister");
+      await page.getByRole("button", { name: "Mest tid" }).click();
+      await expect(page.locator("ol.rangering")).toContainText("Kari Kollega");
+      await expect(page.locator("ol.rangering")).not.toContainText("Siri Kollega");
+      await loggUt(page);
+
+      // På samme lag: navn og poeng, men ikke øktene
+      await loggInn(page, BRUKER.intern);
+      const lagkamerat = await hentUt(page, siri);
+      expect(lagkamerat).toMatchObject({ okter: 0, laget: foer.laget });
+      expect(lagkamerat.bidrag[0]).toMatchObject({ navn: "Siri Kollega", antall: 1 });
+      await gaTil(page, "lag");
+      await expect(page.locator("ol.mittlag")).toContainText("Siri Kollega");
+      await loggUt(page);
+
+      // Moderator og admin hjelper alle
+      for (const epost of [BRUKER.moderator, BRUKER.admin]) {
+        await loggInn(page, epost);
+        expect(await hentUt(page, siri)).toMatchObject({ okter: foer.okter, pameldt: 1, lag: 1, bidrag: [], laget: foer.laget });
+        await loggUt(page);
+      }
+    } finally {
+      await page.evaluate(() => localStorage.clear());
+      await loggInn(page, BRUKER.siri);
+      expect(await skjul(page, false)).toBeNull();
+    }
   });
 });
