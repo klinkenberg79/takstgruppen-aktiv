@@ -52,6 +52,7 @@ const S = {
   heia: new Map(), komm: new Map(), feedOk: true,
 };
 let side = "hjem", redigerId = null;
+let regFor = null;  // deltakeren admin registrerer for (null = seg selv)
 let listeValg = { kategori: "min", periode: "aksjon", kjonn: "alle" };
 
 const person = id => S.personer.find(p => p.id === id);
@@ -92,7 +93,10 @@ async function lastData() {
     || aksjoner[aksjoner.length - 1] || null;
   S.regler = Object.assign({}, STANDARDREGLER, S.aksjon?.regler || {});
 
-  const fra = S.aksjon && S.aksjon.startdato < AARSTART ? S.aksjon.startdato : AARSTART;
+  // Litt av fjoråret er med, så feeden, ukas merker og admins etterregistrering
+  // virker over nyttår. Årslistene filtrerer selv på dato.
+  const fjor = leggTil(AARSTART, -60);
+  const fra = S.aksjon && S.aksjon.startdato < fjor ? S.aksjon.startdato : fjor;
   const [okter, lag, medlemmer, pameldte] = await Promise.all([
     hentAlle("aktiviteter", "id, deltaker_id, kilde, type_kode, start, dato, varighet_min, distanse_km, aktiv_reisevei, sammen, notat, flagget",
       q => q.gte("dato", fra).order("id")),
@@ -291,6 +295,7 @@ function byggSkall() {
 function visSide(ny, opts = {}) {
   side = ny;
   redigerId = opts.rediger || null;
+  regFor = S.meg?.er_admin && opts.deltaker || null;
   $("#sidetittel").textContent = redigerId ? "Endre økt" : SIDETITLER[ny];
   $("#innhold").dataset.side = ny;
   document.querySelectorAll("nav.faner button, .infoknapp").forEach(b => b.dataset.side === ny ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
@@ -299,9 +304,9 @@ function visSide(ny, opts = {}) {
   try { if (ny !== "registrer") localStorage.setItem("ta-side", ny); } catch (e) {}
 }
 
-async function oppdater(nySide = side) {
+async function oppdater(nySide = side, opts) {
   try { await lastData(); } catch (e) { visToast(norskFeil(e)); }
-  visSide(nySide);
+  visSide(nySide, opts);
 }
 
 // ---------------------------------------------------------------------
@@ -496,20 +501,28 @@ function kobleFeed() {
 // ---------------------------------------------------------------------
 function visRegistrer() {
   const o = redigerId ? S.okter.find(x => x.id === redigerId) : null;
+  const admin = !!S.meg?.er_admin;
+  let pid = o ? o.pid : regFor || S.uid;   // hvem økten gjelder (admin kan velge andre)
   const naa = new Date();
   const v = o || { type: S.typer[0]?.kode, dato: IDAG, start: `${pad(naa.getHours())}:${pad(naa.getMinutes())}`, min: 30, km: null, rv: false, sm: false, notat: "" };
   const datoer = Array.from({ length: fristDager() + 1 }, (_, n) => leggTil(IDAG, -n));
   if (o && !datoer.includes(o.dato)) datoer.push(o.dato);
+  const tidligst = `${Number(AARSTART.slice(0, 4)) - 1}-01-01`;   // admin: fanger opp feil årstall
+  const personer = S.personer.slice().sort((a, b) => a.navn.localeCompare(b.navn, "nb"));
   const typer = S.typer.filter(t => t.aktiv || t.kode === v.type);
 
   $("#innhold").innerHTML = `
     <form class="kort" id="oktskjema" novalidate>
+      ${admin && !o ? `<div class="felt"><label for="f-deltaker">Registrer for</label>
+        <select id="f-deltaker"><option value="${esc(S.uid)}">Meg selv</option>${personer.filter(p => p.id !== S.uid).map(p => `<option value="${esc(p.id)}" ${p.id === pid ? "selected" : ""}>${esc(p.navn)}</option>`).join("")}</select></div>` : ""}
+      ${o && pid !== S.uid ? `<p style="margin:0">Økten tilhører <b>${esc(person(pid)?.navn || "Ukjent")}</b>.</p>` : ""}
       <fieldset class="typevalg"><legend>Aktivitet</legend>
         ${typer.map(t => `<label><input type="radio" name="type" value="${esc(t.kode)}" ${t.kode === v.type ? "checked" : ""}><span class="okt-ikon" style="width:30px;height:30px;font-size:.7rem;background:color-mix(in srgb, ${GRUPPEFARGE[t.gruppe]} 16%, transparent);color:${GRUPPEFARGE[t.gruppe]}">${esc(t.kort)}</span>${esc(t.navn)}</label>`).join("")}
       </fieldset>
       <fieldset class="felt" style="border:0;padding:0;margin:0"><legend>Dato</legend>
-        <div class="datovalg">${datoer.map(d => `<label><input type="radio" name="dato" value="${d}" ${d === v.dato ? "checked" : ""}>${esc(pentDato(d))}</label>`).join("")}</div>
-        <span class="dempet liten">Du kan registrere og endre økter inntil ${fristDager()} dager tilbake.</span>
+        <div class="datovalg">${datoer.map(d => `<label><input type="radio" name="dato" value="${d}" ${d === v.dato ? "checked" : ""}>${esc(pentDato(d))}</label>`).join("")}${admin ? `<label><input type="radio" name="dato" value="annen">Annen dato</label>` : ""}</div>
+        ${admin ? `<div class="felt" id="annendato" hidden><label for="f-dato">Velg dato</label><input id="f-dato" type="date" min="${tidligst}" max="${IDAG}"></div>` : ""}
+        <span class="dempet liten">${admin ? `Fristen på ${fristDager()} dager gjelder ikke for deg som admin.` : `Du kan registrere og endre økter inntil ${fristDager()} dager tilbake.`}</span>
       </fieldset>
       <div class="rad2">
         <div class="felt"><label for="f-start">Starttid</label><input id="f-start" type="time" value="${esc(v.start)}" required></div>
@@ -527,32 +540,57 @@ function visRegistrer() {
         <button type="button" class="knapp sek" id="avbryt">Avbryt</button>
       </div>
       ${o && o.kilde === "strava" ? `<p class="dempet liten">Økten kom fra Strava. Endringene dine blir ikke overskrevet ved neste import.</p>` : ""}
-    </form>`;
+    </form>
+    ${admin && !o ? `<div id="deltakerokter"></div>` : ""}`;
 
   const skjema = $("#oktskjema");
+  const valgtDato = () => {
+    const d = skjema.querySelector("input[name=dato]:checked")?.value || IDAG;
+    return d === "annen" ? $("#f-dato").value : d;
+  };
   const les = () => ({
     type: skjema.querySelector("input[name=type]:checked")?.value,
-    dato: skjema.querySelector("input[name=dato]:checked")?.value || IDAG,
+    dato: valgtDato(),
     start: $("#f-start").value || "12:00",
     min: Math.round(Number($("#f-min").value)),
     km: $("#f-km").value === "" ? null : Math.round(Number(String($("#f-km").value).replace(",", ".")) * 10) / 10,
     rv: $("#f-rv").checked, sm: $("#f-sm").checked,
     notat: $("#f-notat").value.trim().slice(0, 200),
   });
-  const dagPoeng = liste => (dagspoeng(liste, false).get(S.uid + "|" + liste[0]?.dato) || { poeng: 0, min: 0 });
+  const dagPoeng = liste => (dagspoeng(liste, false).get(pid + "|" + liste[0]?.dato) || { poeng: 0, min: 0 });
   const oppdaterForhand = () => {
     const ny = les();
-    const andre = gyldige(S.okter).filter(x => x.pid === S.uid && x.dato === ny.dato && x.id !== redigerId);
+    const andre = gyldige(S.okter).filter(x => x.pid === pid && x.dato === ny.dato && x.id !== redigerId);
     const fr = andre.length ? dagPoeng(andre).poeng : 0;
-    const etter = dagspoeng(andre.concat([{ ...ny, pid: S.uid }]), false).get(S.uid + "|" + ny.dato);
+    const etter = dagspoeng(andre.concat([{ ...ny, pid }]), false).get(pid + "|" + ny.dato);
     let tekst;
-    if (!iAksjon(ny.dato)) tekst = "Dagen er utenfor aksjonen, så økten teller bare i helårslistene.";
+    if (!ny.dato) tekst = "Velg en dato.";
+    else if (!iAksjon(ny.dato) && ny.dato < AARSTART) tekst = "Dagen er i fjor, så økten lagres, men teller ikke i årets lister.";
+    else if (!iAksjon(ny.dato)) tekst = "Dagen er utenfor aksjonen, så økten teller bare i helårslistene.";
     else if (!(ny.min >= S.regler.min_okt_min)) tekst = `Økter under ${S.regler.min_okt_min} minutter gir ikke poeng.`;
     else { const pe = etter ? etter.poeng : 0;
       tekst = `${esc(pentDato(ny.dato))}: <b class="tall">${fr} → ${pe}</b> poeng${pe > fr ? ` <span style="color:var(--god);font-weight:600">(+${pe - fr})</span>` : ""}<br><span class="dempet liten">${tid(etter ? etter.min : 0)} aktiv tid denne dagen</span>`;
-      if (!S.pameldt.has(S.uid)) tekst += `<br><span class="liten">Meld deg på aksjonen på Hjem for at poengene skal telle.</span>`; }
+      if (!S.pameldt.has(pid)) tekst += `<br><span class="liten">${pid === S.uid ? "Meld deg på aksjonen på Hjem for at poengene skal telle." : `${esc(person(pid)?.navn)} er ikke påmeldt aksjonen, så poengene teller ikke ennå.`}</span>`; }
     $("#forhand").innerHTML = tekst;
   };
+  // Admin har valgt en annen deltaker: vis øktene til personen, så admin ser
+  // hva som alt er registrert og kan rette dem.
+  const visDeltakerokter = () => {
+    const boks = $("#deltakerokter"); if (!boks) return;
+    if (pid === S.uid) { boks.innerHTML = ""; return; }
+    const siste = S.okter.filter(x => x.pid === pid).sort((a, b) => b.t0 - a.t0).slice(0, 10);
+    boks.innerHTML = `<section class="kort"><div class="kort-tittel"><h2>Siste økter for ${esc(person(pid)?.navn)}</h2><span class="dempet liten">Trykk for å endre</span></div>
+      <div class="okter">${siste.map(oktRad).join("") || `<p class="dempet">Ingen økter ennå.</p>`}</div></section>`;
+    boks.querySelectorAll(".okt[data-id]").forEach(b => b.addEventListener("click", () => visSide("registrer", { rediger: Number(b.dataset.id) })));
+  };
+  // Etter lagring: egne økter vises på Hjem, andres i listen under skjemaet.
+  const tilbake = () => pid === S.uid ? oppdater("hjem") : oppdater("registrer", { deltaker: pid });
+  $("#f-deltaker")?.addEventListener("change", e => { pid = e.target.value; visDeltakerokter(); });
+  skjema.addEventListener("change", e => {
+    if (e.target.name !== "dato" || !$("#annendato")) return;
+    $("#annendato").hidden = e.target.value !== "annen";
+  });
+  visDeltakerokter();
   skjema.addEventListener("input", oppdaterForhand);
   skjema.addEventListener("change", oppdaterForhand);
   oppdaterForhand();
@@ -562,27 +600,31 @@ function visRegistrer() {
     const ny = les(), feil = $("#feil"), knapp = skjema.querySelector("button[type=submit]");
     const visFeil = t => { feil.textContent = t; feil.hidden = false; };
     if (!ny.type) return visFeil("Velg en aktivitet.");
+    if (!ny.dato) return visFeil("Velg en dato.");
+    if (admin && ny.dato > IDAG) return visFeil("Datoen kan ikke være fram i tid.");
+    if (admin && ny.dato < tidligst) return visFeil(`Datoen kan ikke være før ${langDato(tidligst)} ${tidligst.slice(0, 4)}.`);
     if (!Number.isFinite(ny.min) || ny.min < 1 || ny.min > 1440) return visFeil("Skriv inn varighet i minutter, mellom 1 og 1440.");
     if (ny.km !== null && (!Number.isFinite(ny.km) || ny.km < 0)) return visFeil("Distansen må være et tall, for eksempel 5,2.");
     const [y, m, d] = ny.dato.split("-").map(Number), [hh, mm] = ny.start.split(":").map(Number);
     const rad = { type_kode: ny.type, start: new Date(y, m - 1, d, hh, mm).toISOString(), varighet_min: ny.min, distanse_km: ny.km, aktiv_reisevei: ny.rv, sammen: ny.sm, notat: ny.notat || null };
-    const fr = dagPoeng(gyldige(S.okter).filter(x => x.pid === S.uid && x.dato === ny.dato)).poeng;
+    const fr = dagPoeng(gyldige(S.okter).filter(x => x.pid === pid && x.dato === ny.dato)).poeng;
     knapp.disabled = true; knapp.textContent = "Lagrer …";
     const { error } = o
       ? await sb.from("aktiviteter").update(rad).eq("id", o.id)
-      : await sb.from("aktiviteter").insert({ ...rad, deltaker_id: S.uid, kilde: "manuell" });
+      : await sb.from("aktiviteter").insert({ ...rad, deltaker_id: pid, kilde: "manuell" });
     if (error) { knapp.disabled = false; knapp.textContent = o ? "Lagre endringer" : "Lagre økt"; return visFeil(norskFeil(error)); }
-    await oppdater("hjem");
-    const etter = dagPoeng(gyldige(S.okter).filter(x => x.pid === S.uid && x.dato === ny.dato)).poeng;
-    visToast(o ? "Endringen er lagret" : etter > fr ? `Økt lagret · +${etter - fr} poeng` : "Økt lagret");
+    await tilbake();
+    const etter = dagPoeng(gyldige(S.okter).filter(x => x.pid === pid && x.dato === ny.dato)).poeng;
+    const lagret = pid === S.uid ? "Økt lagret" : `Økt lagret for ${person(pid)?.navn}`;
+    visToast(o ? "Endringen er lagret" : etter > fr ? `${lagret} · +${etter - fr} poeng` : lagret);
   });
-  $("#avbryt").addEventListener("click", () => visSide("hjem"));
+  $("#avbryt").addEventListener("click", () => o && pid !== S.uid ? visSide("registrer", { deltaker: pid }) : visSide("hjem"));
   if (o) $("#slett").addEventListener("click", () => {
     $("#bekreftboks").innerHTML = `<div class="bekreft"><span>Vil du slette økten? Dette kan ikke angres.</span><button type="button" class="knapp fare" id="jaslett">Ja, slett</button></div>`;
     $("#jaslett").addEventListener("click", async () => {
       const { error } = await sb.from("aktiviteter").delete().eq("id", o.id);
       if (error) return visToast(norskFeil(error));
-      await oppdater("hjem"); visToast("Økten er slettet");
+      await tilbake(); visToast("Økten er slettet");
     });
   });
 }
@@ -829,7 +871,9 @@ function visInfo() {
 
     <section class="kort">
       <h2>For admin</h2>
-      <p class="dempet liten">Under <b>Profil</b> kan du opprette, endre og slette aksjoner, og flytte deltakere inn i, ut av og mellom lag. Fristen for lagbytte gjelder ikke for admin. Admin kan også slette kommentarer i aktiviteten på Hjem.</p>
+      <p class="dempet liten">Under <b>Profil</b> kan du opprette, endre og slette aksjoner, og flytte deltakere inn i, ut av og mellom lag. Fristen for lagbytte gjelder ikke for admin.</p>
+      <p class="dempet liten">Under <b>Registrer</b> kan du legge inn økter for alle deltakere, også etter at fristen på ${R.frist_dager} dager er ute. Velg deltakeren øverst og «Annen dato» for eldre økter. Øktene til deltakeren vises under skjemaet, og der kan du rette eller slette dem.</p>
+      <p class="dempet liten">Admin kan også slette kommentarer i aktiviteten på Hjem.</p>
     </section>` : ""}`;
 }
 

@@ -184,6 +184,75 @@ test.describe("Admin", () => {
   });
 });
 
+test.describe("Admin: etterregistrering", () => {
+  // Datoen n dager tilbake, slik appen regner den.
+  const dagerSiden = (page, n) => page.evaluate(x => leggTil(IDAG, -x), n);
+
+  test("legger inn, retter og sletter en gammel økt for en deltaker @pc", async ({ page }) => {
+    await loggInn(page, BRUKER.admin);
+    await registrerOkt(page, { type: "gatur", min: 40, beskrivelse: "Etterregistrert tur" });
+    await page.getByLabel("Registrer for").selectOption({ label: "Per Kollega" });
+    await expect(page.getByRole("heading", { name: "Siste økter for Per Kollega" })).toBeVisible();
+
+    // Dato fram i tid stoppes
+    await page.locator(".datovalg label", { hasText: "Annen dato" }).click();
+    await page.getByLabel("Velg dato").fill(await dagerSiden(page, -1));
+    await page.getByRole("button", { name: "Lagre økt" }).click();
+    await expect(page.locator("#feil")).toHaveText("Datoen kan ikke være fram i tid.");
+
+    // 10 dager tilbake er langt forbi fristen på 3 dager
+    const dato = await dagerSiden(page, 10);
+    await page.getByLabel("Velg dato").fill(dato);
+    await page.getByRole("button", { name: "Lagre økt" }).click();
+    await expect(toast(page)).toHaveText("Økt lagret for Per Kollega");
+    await expect(page.getByLabel("Registrer for").locator("option:checked")).toHaveText("Per Kollega");
+    const rad = page.locator("#deltakerokter .okt", { hasText: "Etterregistrert tur" });
+    await expect(rad).toContainText("40 min");
+    const lagret = await page.evaluate(async () => {
+      const { data } = await sb.from("aktiviteter").select("dato, deltaker_id, registrert_av").eq("notat", "Etterregistrert tur").single();
+      return { dato: data.dato, eier: person(data.deltaker_id).navn, avAdmin: data.registrert_av === S.uid };
+    });
+    expect(lagret).toEqual({ dato, eier: "Per Kollega", avAdmin: true });
+
+    // Rett varigheten, og slett så økten
+    await rad.click();
+    await expect(page.locator("#sidetittel")).toHaveText("Endre økt");
+    await expect(page.locator("#oktskjema")).toContainText("Økten tilhører Per Kollega");
+    await page.locator("#f-min").fill("55");
+    await page.getByRole("button", { name: "Lagre endringer" }).click();
+    await expect(rad).toContainText("55 min");
+    await rad.click();
+    await page.getByRole("button", { name: "Slett økt" }).click();
+    await page.getByRole("button", { name: "Ja, slett" }).click();
+    await expect(toast(page)).toHaveText("Økten er slettet");
+    await expect(rad).toHaveCount(0);
+  });
+
+  test("poengene går til deltakeren, ikke til admin", async ({ page }) => {
+    await loggInn(page, BRUKER.admin);
+    const poeng = () => page.evaluate(() => Object.fromEntries(aksjonsresultat().map(r => [r.p.navn, r.poeng])));
+    const foer = await poeng();
+    await registrerOkt(page, { type: "gatur", min: 90 });
+    await page.getByLabel("Registrer for").selectOption({ label: "Siri Kollega" });
+    await expect(page.locator("#forhand")).toContainText("0 → 3");
+    await page.getByRole("button", { name: "Lagre økt" }).click();
+    await expect(toast(page)).toHaveText("Økt lagret for Siri Kollega · +3 poeng");
+    const etter = await poeng();
+    expect(etter["Siri Kollega"]).toBe(foer["Siri Kollega"] + 3);
+    expect(etter["Test Admin"]).toBe(foer["Test Admin"]);
+  });
+
+  test("admin legger inn en gammel økt for seg selv", async ({ page }) => {
+    await loggInn(page, BRUKER.admin);
+    await registrerOkt(page, { type: "yoga", min: 30, beskrivelse: "Admins gamle økt" });
+    await page.locator(".datovalg label", { hasText: "Annen dato" }).click();
+    await page.getByLabel("Velg dato").fill(await dagerSiden(page, 8));
+    await page.getByRole("button", { name: "Lagre økt" }).click();
+    await expect(page.locator("#sidetittel")).toHaveText("Hjem");
+    await expect(page.locator(".okt", { hasText: "Admins gamle økt" })).toBeVisible();
+  });
+});
+
 test.describe("Admin: aksjoner", () => {
   test("oppretter, endrer og sletter en aksjon med bekreftelse", async ({ page }) => {
     await loggInn(page, BRUKER.admin);
@@ -293,6 +362,21 @@ test.describe("Tilganger", () => {
     expect(svar.endret).toBe(0);
     expect(svar.slettet).toBe(0);
     expect(svar.navn).toBe("Testaksjon (staging)");
+  });
+
+  test("fristen gjelder fortsatt for vanlige deltakere, som ikke kan registrere for andre", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    await gaTil(page, "registrer");
+    await expect(page.getByLabel("Registrer for")).toHaveCount(0);
+    await expect(page.getByText("Annen dato")).toHaveCount(0);
+    // Prøver direkte mot databasen, forbi appen.
+    const svar = await page.evaluate(async () => {
+      const per = S.personer.find(p => p.navn === "Per Kollega").id;
+      const okt = (deltaker_id, dager) => sb.from("aktiviteter").insert({ deltaker_id, kilde: "manuell", type_kode: "gatur",
+        start: new Date(Date.now() - dager * 864e5).toISOString(), varighet_min: 30 });
+      return { gammelEgen: !!(await okt(S.uid, 4)).error, forAndre: !!(await okt(per, 0)).error };
+    });
+    expect(svar).toEqual({ gammelEgen: true, forAndre: true });
   });
 
   test("vanlig deltaker kan ikke flytte andre mellom lag", async ({ page }) => {
