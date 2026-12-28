@@ -1,5 +1,5 @@
 // Brukertester: slik en deltaker, en ekstern partner og en admin bruker appen.
-import { test, expect, loggInn, gaTil, toast, registrerOkt, BRUKER, PASSORD } from "./hjelp.mjs";
+import { test, expect, loggInn, gaTil, aapneTavla, toast, registrerOkt, BRUKER, PASSORD } from "./hjelp.mjs";
 
 test.describe("Innlogging", () => {
   test("feil passord gir en forståelig feilmelding", async ({ page }) => {
@@ -34,7 +34,7 @@ test.describe("Info", () => {
     await loggInn(page, BRUKER.ansatt);
     // Mobil: i-knappen øverst. PC: «Info» i sidemenyen.
     const pc = await page.locator('nav.faner button[data-side="info"]').isVisible();
-    await page.locator(pc ? 'nav.faner button[data-side="info"]' : ".infoknapp").click();
+    await page.locator(pc ? 'nav.faner button[data-side="info"]' : '.infoknapp[data-side="info"]').click();
     await expect(page.locator("#sidetittel")).toHaveText("Om appen");
     await expect(page.getByRole("heading", { name: "Slik får du poeng" })).toBeVisible();
     await expect(page.locator("main")).toContainText("Maks 5 poeng per dag.");
@@ -507,7 +507,112 @@ test.describe("Feed", () => {
   });
 });
 
+test.describe("Oppslagstavle", () => {
+  test("deltaker sender inn et ønske, og admin tar det videre @pc", async ({ page }) => {
+    const rad = page.locator(".oppslag li", { hasText: "Prøveoppslag ønske" });
+    await loggInn(page, BRUKER.ansatt);
+    await aapneTavla(page);
+    await expect(page.locator("#sidetittel")).toHaveText("Oppslagstavle");
+    await expect(page.locator("[data-endre-oppslag], [data-slett-oppslag]")).toHaveCount(0);
+    await page.getByRole("button", { name: "Send inn et ønske" }).click();
+    await expect(page.getByLabel("Status")).toHaveCount(0);
+    await page.getByLabel("Hva ønsker du deg?").fill("Prøveoppslag ønske");
+    await page.getByRole("button", { name: "Send inn", exact: true }).click();
+    await expect(toast(page)).toHaveText("Takk! Ønsket er sendt inn");
+    await expect(page.locator('[data-status="onske"] li', { hasText: "Prøveoppslag ønske" })).toContainText("Ønsket av deg");
+    await expect(rad.getByRole("button", { name: "Slett" })).toBeVisible();
+
+    await page.evaluate(() => { sb.auth.signOut(); });
+    await expect(page.getByRole("heading", { name: "Logg inn" })).toBeVisible();
+    await page.evaluate(() => localStorage.removeItem("ta-side"));
+    await loggInn(page, BRUKER.admin);
+    await aapneTavla(page);
+    await expect(rad).toContainText("Ønsket av Test Ansatt");
+    await rad.getByRole("button", { name: "Endre" }).click();
+    await page.getByLabel("Status").selectOption("planlagt");
+    await page.getByRole("button", { name: "Lagre endringer" }).click();
+    await expect(toast(page)).toHaveText("Oppslaget er lagret");
+    await expect(page.locator('[data-status="planlagt"] li', { hasText: "Prøveoppslag ønske" })).toContainText("Ønsket av Test Ansatt");
+    await rad.getByRole("button", { name: "Slett" }).click();
+    await page.getByRole("button", { name: "Ja, slett" }).click();
+    await expect(rad).toHaveCount(0);
+  });
+
+  test("deltaker sletter sitt eget ønske", async ({ page }) => {
+    await loggInn(page, BRUKER.partner);
+    await aapneTavla(page);
+    await page.getByRole("button", { name: "Send inn et ønske" }).click();
+    await page.getByLabel("Hva ønsker du deg?").fill("Prøveoppslag angret");
+    await page.getByRole("button", { name: "Send inn", exact: true }).click();
+    const rad = page.locator(".oppslag li", { hasText: "Prøveoppslag angret" });
+    await rad.getByRole("button", { name: "Slett" }).click();
+    await page.getByRole("button", { name: "Ja, slett" }).click();
+    await expect(toast(page)).toHaveText("Slettet");
+    await expect(rad).toHaveCount(0);
+  });
+
+  test("admin legger ut, endrer og sletter et oppslag @pc", async ({ page }) => {
+    await loggInn(page, BRUKER.admin);
+    await aapneTavla(page);
+    const rad = page.locator(".oppslag li", { hasText: "Prøveoppslag" });
+    await expect(rad).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Nytt oppslag" }).click();
+    await page.getByRole("button", { name: "Legg ut" }).click();
+    await expect(toast(page)).toHaveText("Skriv en tittel.");
+    await page.getByLabel("Tittel").fill("Prøveoppslag <b>1</b>");
+    await page.getByLabel("Beskrivelse (valgfri)").fill("Første linje\nAndre linje");
+    await page.getByLabel("Status").selectOption("planlagt");
+    await page.getByRole("button", { name: "Legg ut" }).click();
+    await expect(toast(page)).toHaveText("Oppslaget er lagt ut");
+    await expect(page.locator('[data-status="planlagt"] li', { hasText: "Prøveoppslag <b>1</b>" })).toContainText("Andre linje");
+
+    await rad.getByRole("button", { name: "Endre" }).click();
+    await expect(page.getByLabel("Tittel")).toHaveValue("Prøveoppslag <b>1</b>");
+    await page.getByLabel("Status").selectOption("ferdig");
+    await page.getByRole("button", { name: "Lagre endringer" }).click();
+    await expect(toast(page)).toHaveText("Oppslaget er lagret");
+    await expect(page.locator('[data-status="ferdig"] li', { hasText: "Prøveoppslag" })).toHaveCount(1);
+    await expect(rad).toHaveCount(1);
+
+    await rad.getByRole("button", { name: "Slett" }).click();
+    await page.getByRole("button", { name: "Ja, slett" }).click();
+    await expect(toast(page)).toHaveText("Slettet");
+    await expect(rad).toHaveCount(0);
+  });
+
+  test("tavla er skjult hvis databasen ikke er oppdatert ennå", async ({ page }) => {
+    await page.route("**/rest/v1/rpc/oppslagsliste*", r => r.fulfill({ status: 404, contentType: "application/json",
+      headers: { "access-control-allow-origin": "*" }, body: '{"code":"PGRST202","message":"Could not find the function"}' }));
+    await loggInn(page, BRUKER.admin);
+    await expect(page.locator(".infoknapp")).toHaveCount(1);
+    await expect(page.locator('nav.faner button[data-side="tavle"]')).toHaveCount(0);
+  });
+});
+
 test.describe("Tilganger", () => {
+  for (const rolle of ["ansatt", "moderator"]) {
+    test(`${rolle} kan bare skrive egne ønsker på oppslagstavla`, async ({ page }) => {
+      await loggInn(page, BRUKER[rolle]);
+      const svar = await page.evaluate(async () => {
+        const id = S.oppslag.find(o => o.innsender !== S.uid).id, tittel = "Prøveoppslag tilgang";
+        const antall = async q => (await q.select("id")).data?.length ?? 0;
+        const t = () => sb.from("oppslag");
+        const { data: eget } = await t().insert({ tittel, status: "onske" }).select("id, innsender").single();
+        return {
+          iEgetNavn: eget.innsender === S.uid,
+          valgtInnsender: !(await t().insert({ tittel, status: "onske", innsender: S.uid })).error,
+          annenStatus: !(await t().insert({ tittel, status: "jobber" })).error,
+          endretAnnet: await antall(t().update({ tittel }).eq("id", id)),
+          slettetAnnet: await antall(t().delete().eq("id", id)),
+          flyttetEget: await antall(t().update({ status: "jobber" }).eq("id", eget.id)),
+          slettetEget: await antall(t().delete().eq("id", eget.id)),
+        };
+      });
+      expect(svar).toEqual({ iEgetNavn: true, valgtInnsender: false, annenStatus: false, endretAnnet: 0, slettetAnnet: 0, flyttetEget: 0, slettetEget: 1 });
+    });
+  }
+
   test("vanlig deltaker kan ikke gjøre seg selv til moderator", async ({ page }) => {
     await loggInn(page, BRUKER.ansatt);
     const svar = await page.evaluate(async () => {

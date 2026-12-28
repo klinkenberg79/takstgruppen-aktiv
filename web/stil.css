@@ -361,6 +361,36 @@ main[data-side="info"] h3:first-of-type { margin-top: 4px; }
   #feed-flere { grid-column: 1 / -1; justify-self: center; width: auto; padding-inline: 28px; }
 }
 
+/* ---------------------------------------------------------------------
+   Oppslagstavle. Mobil: knapp øverst ved siden av i-knappen.
+   PC: eget punkt i sidemenyen.
+   --------------------------------------------------------------------- */
+nav.faner button[data-side="tavle"] { display: none; }
+.tavle-topp { display: flex; flex-direction: column; gap: 12px; }
+.tavle-topp p { margin: 0; }
+.oppslag { list-style: none; margin: 0; padding: 0; }
+.oppslag li { padding: 12px 0; border-top: 1px solid var(--linje); overflow-wrap: anywhere; }
+.oppslag li:first-child { border-top: 0; padding-top: 0; }
+.oppslag li:last-child { padding-bottom: 0; }
+.oppslag p { margin: 4px 0 0; font-size: .9rem; line-height: 1.5; white-space: pre-line; }
+.oppslag-bunn { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 6px; }
+.oppslag-bunn .rad-knapper { display: flex; gap: 14px; }
+.oppslag-bekreft:not(:empty) { margin-top: 10px; }
+textarea { width: 100%; padding: 11px 12px; border: 1px solid var(--kant); border-radius: 10px; background: var(--bg); color: inherit; font: inherit; font-size: 1rem; resize: vertical; }
+@media (min-width: 960px) {
+  nav.faner button[data-side="tavle"] { display: flex; margin-top: 14px; }
+  nav.faner button[data-side="tavle"] + button[data-side="info"] { margin-top: 0; }
+  .tavle-topp { flex-direction: row; align-items: center; justify-content: space-between; gap: 24px; }
+  .tavle-topp .knapp { width: auto; flex: none; padding-inline: 24px; }
+  .tavle-topp, .tavle-skjema { grid-column: 1 / -1; }
+  .tavle-skjema { max-width: 760px; width: 100%; }
+}
+/* Smal mobil: aksjonen går på egen linje under knappene når det ikke er plass */
+header.topp > div { flex: none; }
+.topp-hoyre { min-width: 0; flex-wrap: wrap; justify-content: flex-end; }
+.topp-hoyre .aksjonchip { order: 1; overflow: hidden; text-overflow: ellipsis; }
+@media (min-width: 420px) { .topp-hoyre .aksjonchip { order: 0; } }
+
 /* Fanen «Internt» (bare for interne) og adminlisten som styrer den */
 @media (max-width: 959.98px) { nav.faner.med-internt .indre { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .tilknytningsliste li { align-items: center; }
