@@ -47,10 +47,17 @@ export async function aapneTavla(page) {
 
 export const toast = page => page.locator(".toast");
 
+// Aktiviteten kan ligge blant de fem vanligste eller under «Mer».
+export async function velgType(page, type) {
+  const rute = page.locator(`label:has(input[name=type][value="${type}"])`);
+  if (!await rute.count()) await page.getByRole("button", { name: "Mer", exact: true }).click();
+  await rute.click();
+}
+
 export async function registrerOkt(page, { type, min, km, reisevei, beskrivelse }) {
   await gaTil(page, "registrer");
   await expect(page.locator("#sidetittel")).toHaveText("Registrer økt");
-  await page.locator(`label:has(input[name=type][value="${type}"])`).click();
+  await velgType(page, type);
   await page.locator("#f-min").fill(String(min));
   if (km != null) await page.locator("#f-km").fill(String(km));
   if (reisevei) await page.locator("label[for=f-rv]").click();

@@ -1,5 +1,5 @@
 // Brukertester: slik en deltaker, en ekstern partner og en admin bruker appen.
-import { test, expect, loggInn, gaTil, aapneTavla, toast, registrerOkt, BRUKER, PASSORD } from "./hjelp.mjs";
+import { test, expect, loggInn, gaTil, aapneTavla, toast, registrerOkt, velgType, BRUKER, PASSORD } from "./hjelp.mjs";
 
 test.describe("Innlogging", () => {
   test("feil passord gir en forståelig feilmelding", async ({ page }) => {
@@ -115,6 +115,62 @@ test.describe("Deltaker", () => {
     await expect(page.getByRole("heading", { name: "Test Ansatt" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Connect with Strava" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Admin: tilgang" })).toHaveCount(0);
+  });
+});
+
+test.describe("Aktivitetsvalg", () => {
+  const ruter = page => page.locator("#typevalg label");
+  const STANDARD = ["Sykkel", "Gåtur", "Styrke", "Golf", "Løp"];
+  const navn = async page => (await ruter(page).allInnerTexts()).map(t => t.split("\n").pop().trim());
+  const valgt = page => page.locator("#typevalg input:checked");
+
+  test("viser fem standardvalg, og resten under «Mer» @pc", async ({ page }) => {
+    await loggInn(page, BRUKER.partner);
+    await gaTil(page, "registrer");
+    expect(await navn(page)).toEqual(STANDARD);
+    await expect(valgt(page)).toHaveValue("sykkel");
+
+    await page.getByRole("button", { name: "Mer", exact: true }).click();
+    await expect(ruter(page)).toHaveCount(15);
+    await page.getByRole("button", { name: "Skjul", exact: true }).click();
+    await expect(ruter(page)).toHaveCount(5);
+
+    // Et valg under «Mer» lukker listen og vises blant de fem
+    await velgType(page, "yoga");
+    expect(await navn(page)).toEqual(["Sykkel", "Gåtur", "Styrke", "Golf", "Yoga/tøying"]);
+    await expect(valgt(page)).toHaveValue("yoga");
+  });
+
+  test("teller egne økter, også fra Strava, og fyller på med standardvalgene", async ({ page }) => {
+    await loggInn(page, BRUKER.partner);
+    // Bare i minnet: to Strava-økter med ski og én manuell med dans.
+    await page.evaluate(() => {
+      const okt = (id, type, kilde, n) => ({ id, pid: S.uid, kilde, type, dato: leggTil(IDAG, -n), start: "10:00", t0: id * 1e7, t1: id * 1e7 + 36e5, min: 60, km: null, rv: false, sm: false, notat: "" });
+      S.okter.push(okt(1, "ski", "strava", 1), okt(2, "ski", "strava", 2), okt(3, "dans", "manuell", 3));
+    });
+    await gaTil(page, "registrer");
+    expect(await navn(page)).toEqual(["Ski", "Dans", "Sykkel", "Gåtur", "Styrke"]);
+    await expect(valgt(page)).toHaveValue("ski");
+  });
+
+  test("admin får de vanligste til den det registreres for, og valget beholdes", async ({ page }) => {
+    await loggInn(page, BRUKER.admin);
+    await gaTil(page, "registrer");
+    await page.getByLabel("Registrer for").selectOption({ label: "Siri Kollega" });
+    expect(await navn(page)).toEqual(["Golf", "Ski", "Sykkel", "Gåtur", "Styrke"]);
+    await velgType(page, "yoga");
+    await page.getByLabel("Registrer for").selectOption({ label: "Kari Kollega" });
+    await expect(valgt(page)).toHaveValue("yoga");
+
+    // En økt utenfor de fem viser sin egen type når den endres
+    await page.evaluate(() => {
+      S.okter.push(...["golf", "styrke", "gatur", "sykkel", "lop"].flatMap((type, i) => [1, 2].map(n => ({ id: -(i * 2 + n), pid: S.uid, kilde: "manuell", type, dato: IDAG, start: "10:00", t0: 0, t1: 0, min: 30, km: null, rv: false, sm: false, notat: "" }))));
+      S.okter.push({ id: -99, pid: S.uid, kilde: "manuell", type: "dans", dato: IDAG, start: "10:00", t0: 0, t1: 0, min: 30, km: null, rv: false, sm: false, notat: "" });
+      visSide("registrer", { rediger: -99 });
+    });
+    await expect(page.getByRole("button", { name: "Lagre endringer" })).toBeVisible();
+    await expect(ruter(page)).toHaveCount(5);
+    await expect(valgt(page)).toHaveValue("dans");
   });
 });
 
