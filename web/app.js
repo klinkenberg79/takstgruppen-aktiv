@@ -102,6 +102,7 @@ async function lastData() {
     || aksjoner.find(a => a.startdato > IDAG)
     || aksjoner[aksjoner.length - 1] || null;
   S.regler = Object.assign({}, STANDARDREGLER, S.aksjon?.regler || {});
+  await lastOppslag();
 
   // Litt av fjoråret er med, så feeden, ukas merker og admins etterregistrering
   // virker over nyttår. Årslistene filtrerer selv på dato.
@@ -122,7 +123,6 @@ async function lastData() {
   S.lagAv = new Map(medlemmer.map(m => [m.deltaker_id, m.lag_id]));
   S.pameldt = new Set(pameldte.map(p => p.deltaker_id));
   await Promise.all([lastTilknytning(), lastModeratorer(), lastHeiarop()]);
-  await lastOppslag();
 }
 
 // Intern eller ekstern, valgt av admin. Hentes for seg, så appen virker
@@ -152,14 +152,13 @@ async function lastModeratorer() {
   }
 }
 
-// Oppslagstavla, bare for admin og moderatorer (databasen stopper andre).
-// Feiler stille, så resten av appen virker uansett. «mangler»: databasen
-// er ikke oppdatert ennå, og tavla skjules i menyen.
+// Oppslagstavla, med navnet på dem som har sendt inn ønsker. Feiler stille,
+// så resten av appen virker uansett. «mangler»: databasen er ikke oppdatert
+// ennå, og tavla skjules i menyen.
 async function lastOppslag() {
-  if (!kanModerere()) { S.oppslag = []; S.tavle = "ok"; return; }
-  const { data, error } = await sb.from("oppslag").select("id, tittel, tekst, status, oppdatert").order("oppdatert", { ascending: false }).order("id", { ascending: false });
+  const { data, error } = await sb.rpc("oppslagsliste");
   S.oppslag = data || [];
-  S.tavle = !error ? "ok" : ["PGRST205", "42P01"].includes(error.code) ? "mangler" : "feil";
+  S.tavle = !error ? "ok" : error.code === "PGRST202" ? "mangler" : "feil";
 }
 
 // Heiarop og kommentarer for øktene i feeden. Feiler stille (feeden vises
@@ -320,7 +319,7 @@ function visInnlogging(melding) {
 // ---------------------------------------------------------------------
 const SIDETITLER = { hjem: "Hjem", registrer: "Registrer økt", lag: "Lag", lister: "Lister", internt: "Internt", profil: "Profil", tavle: "Oppslagstavle", info: "Om appen" };
 const TAVLEIKON = `<svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M12 2.5V7M8 11.5h8M8 15.5h5"/></svg>`;
-const visTavleknapp = () => kanModerere() && S.tavle !== "mangler";
+const visTavleknapp = () => S.tavle !== "mangler";
 function byggSkall() {
   const chip = S.aksjon ? (aksjonAktiv() ? `${S.aksjon.navn} · dag ${dagerMellom(S.aksjon.startdato, IDAG) + 1} av ${dagerMellom(S.aksjon.startdato, S.aksjon.sluttdato) + 1}`
     : IDAG < S.aksjon.startdato ? `${S.aksjon.navn} starter ${langDato(S.aksjon.startdato)}` : `${S.aksjon.navn} er ferdig`) : "Ingen aksjon";
@@ -898,7 +897,7 @@ function personvernHtml() {
       <ul class="punkter">
         <li><b>Profil:</b> navn, e-post, firma, om du er ansatt eller ekstern, og kjønn hvis du oppgir det.</li>
         <li><b>Økter:</b> aktivitet, dato, starttid, varighet, distanse, beskrivelse, og om økten var reisevei eller sammen med noen.</li>
-        <li><b>Deltakelse:</b> påmelding, lag, tommel opp og kommentarer.</li>
+        <li><b>Deltakelse:</b> påmelding, lag, tommel opp, kommentarer og ønsker på oppslagstavla. Ønsker vises med navnet ditt for alle innloggede, også om du har skjult deg i listene.</li>
         <li><b>Strava, hvis du kobler til:</b> Strava-id-en din og en nøkkel som lar appen hente nye økter. Kart, GPS-spor og puls lagres ikke. Gir du appen tilgang til private aktiviteter, blir også de hentet og vist her.</li>
       </ul>
       <h3>Hvem ser hva</h3>
@@ -983,7 +982,12 @@ function visInfo() {
       <h2>Aktivitet i gjengen</h2>
       <p class="dempet liten">På <b>Hjem</b> ser du øktene alle har registrert de siste 14 dagene, med beskrivelsen hvis de har skrevet en. Gi en tommel opp for å heie, eller trykk på snakkeboblen og skriv en kommentar. Du kan slette dine egne kommentarer.</p>
     </section>
-
+${visTavleknapp() ? `
+    <section class="kort">
+      <h2>Oppslagstavle</h2>
+      <p class="dempet liten">På <b>Oppslagstavle</b> ser du hva vi jobber med å forbedre i appen. Har du et ønske selv, kan du sende det inn der. På mobilen finner du tavla med knappen ved siden av i-knappen øverst.</p>
+    </section>
+` : ""}
     <section class="kort">
       <h2>Ukas merker</h2>
       <p class="dempet liten">Hver uke kan du samle merker i sølv og gull. Du finner dem i <b>Profil</b>. Merkene er til heder og ære og gir ikke poeng.</p>
@@ -1392,71 +1396,76 @@ function kobleAdminLag() {
 }
 
 // ---------------------------------------------------------------------
-// Oppslagstavle: ting vi jobber med å løse. Admin og moderatorer leser,
-// admin redigerer rett på siden. Databasen (RLS) håndhever begge deler.
+// Oppslagstavle: ting vi jobber med å løse, og ønsker fra deltakerne. Alle
+// leser og kan sende inn ønsker. Admin legger ut, endrer og flytter oppslag
+// rett på siden. Databasen (RLS) håndhever det.
 // ---------------------------------------------------------------------
-const OPPSLAGSTATUS = [["jobber", "Jobber med nå"], ["planlagt", "Planlagt"], ["ferdig", "Ferdig"]];
+const OPPSLAGSTATUS = [["jobber", "Jobber med nå"], ["planlagt", "Planlagt"], ["onske", "Ønsker"], ["ferdig", "Ferdig"]];
 function visTavle() {
   const admin = S.meg?.er_admin;
+  const kanSlette = o => admin || (o.status === "onske" && o.innsender === S.uid);
   const oppslagHtml = o => `<li data-oppslag="${o.id}"><b>${esc(o.tittel)}</b>
       ${o.tekst ? `<p>${esc(o.tekst)}</p>` : ""}
-      <span class="oppslag-bunn"><span class="dempet liten">Oppdatert ${esc(langDato(iso(new Date(o.oppdatert))))}</span>
-      ${admin ? `<span class="rad-knapper"><button type="button" class="lenkeknapp" data-endre-oppslag="${o.id}" aria-label="Endre ${esc(o.tittel)}">Endre</button><button type="button" class="lenkeknapp" style="color:var(--feil)" data-slett-oppslag="${o.id}" aria-label="Slett ${esc(o.tittel)}">Slett</button></span>` : ""}</span>
+      <span class="oppslag-bunn"><span class="dempet liten">${o.innsender ? `Ønsket av ${o.innsender === S.uid ? "deg" : esc(o.innsendernavn || "en deltaker")} · ` : ""}${esc(langDato(iso(new Date(o.oppdatert))))}</span>
+      <span class="rad-knapper">${admin ? `<button type="button" class="lenkeknapp" data-endre-oppslag="${o.id}" aria-label="Endre ${esc(o.tittel)}">Endre</button>` : ""}${kanSlette(o) ? `<button type="button" class="lenkeknapp" style="color:var(--feil)" data-slett-oppslag="${o.id}" aria-label="Slett ${esc(o.tittel)}">Slett</button>` : ""}</span></span>
       <div class="oppslag-bekreft"></div></li>`;
   const grupper = OPPSLAGSTATUS.map(([kode, navn]) => [kode, navn, S.oppslag.filter(o => o.status === kode)]).filter(([, , liste]) => liste.length);
-  $("#innhold").innerHTML = `
-    <p class="dempet tavle-intro">Her ser du hva vi jobber med å forbedre i appen, og hva som er ferdig. Bare admin og moderatorer ser denne siden.</p>
-    ${S.tavle !== "ok" ? `<section class="kort"><p class="feilmelding">Oppslagene kunne ikke hentes. Prøv igjen om litt.</p></section>`
-      : grupper.map(([kode, navn, liste]) => `<section class="kort" data-status="${kode}"><div class="kort-tittel"><h2>${navn}</h2><span class="dempet liten tall">${liste.length}</span></div>
-      <ul class="oppslag">${liste.map(oppslagHtml).join("")}</ul></section>`).join("") || `<section class="kort"><p class="dempet">Ingen oppslag akkurat nå.</p></section>`}
-    ${admin && S.tavle === "ok" ? `<section class="kort"><div class="kort-tittel"><h2 id="o-overskrift">Nytt oppslag</h2><span class="dempet liten">Bare admin ser dette</span></div>
-      <p class="dempet liten" style="margin:0 0 10px">Oppslagene kan leses av admin og moderatorer, ingen andre.</p>
+  const nytt = admin ? "Nytt oppslag" : "Send inn et ønske";
+  $("#innhold").innerHTML = S.tavle !== "ok" ? `<section class="kort"><p class="feilmelding">Oppslagene kunne ikke hentes. Prøv igjen om litt.</p></section>` : `
+    <div class="tavle-topp"><p class="dempet">Her ser du hva vi jobber med å forbedre i appen. Savner du noe, send gjerne inn et ønske.</p>
+      <button type="button" class="knapp" id="o-vis">${nytt}</button></div>
+    <section class="kort tavle-skjema" id="o-boks" hidden><div class="kort-tittel"><h2 id="o-overskrift">${nytt}</h2></div>
       <form id="oppslagskjema" novalidate style="gap:10px">
-        <div class="felt"><label for="o-tittel">Tittel</label><input id="o-tittel" type="text" maxlength="80"></div>
+        <div class="felt"><label for="o-tittel">${admin ? "Tittel" : "Hva ønsker du deg?"}</label><input id="o-tittel" type="text" maxlength="80"></div>
         <div class="felt"><label for="o-tekst">Beskrivelse (valgfri)</label><textarea id="o-tekst" rows="3" maxlength="500"></textarea></div>
-        <div class="felt"><label for="o-status">Status</label><select id="o-status">${OPPSLAGSTATUS.map(([kode, navn]) => `<option value="${kode}">${navn}</option>`).join("")}</select></div>
-        <div class="knapper"><button type="submit" class="knapp sek" id="o-lagre">Legg ut</button>
-        <button type="button" class="knapp sek" id="o-avbryt" hidden>Avbryt</button></div></form></section>` : ""}`;
-  if (admin && S.tavle === "ok") kobleTavle();
+        ${admin ? `<div class="felt"><label for="o-status">Status</label><select id="o-status">${OPPSLAGSTATUS.map(([kode, navn]) => `<option value="${kode}">${navn}</option>`).join("")}</select></div>` : ""}
+        <p class="dempet liten" style="margin:0">${admin ? "Alle som er logget inn kan lese oppslaget, også eksterne." : "Ønsket vises med navnet ditt for alle som er logget inn, også eksterne."}</p>
+        <div class="knapper"><button type="submit" class="knapp" id="o-lagre">${admin ? "Legg ut" : "Send inn"}</button>
+        <button type="button" class="knapp sek" id="o-avbryt">Avbryt</button></div></form></section>
+    ${grupper.map(([kode, navn, liste]) => `<section class="kort" data-status="${kode}"><div class="kort-tittel"><h2>${navn}</h2><span class="dempet liten tall">${liste.length}</span></div>
+      <ul class="oppslag">${liste.map(oppslagHtml).join("")}</ul></section>`).join("") || `<section class="kort"><p class="dempet">Ingen oppslag akkurat nå.</p></section>`}`;
+  if (S.tavle === "ok") kobleTavle();
 }
 
 function kobleTavle() {
   let endrerId = null;
-  const skjema = $("#oppslagskjema");
+  const admin = S.meg?.er_admin, skjema = $("#oppslagskjema");
+  const aapne = () => { $("#o-boks").hidden = false; $("#o-vis").hidden = true; $("#o-tittel").focus(); };
   const ferdig = async melding => {
     await lastOppslag();
     if (side === "tavle") visTavle();
     visToast(melding);
   };
+  $("#o-vis").addEventListener("click", aapne);
+  $("#o-avbryt").addEventListener("click", visTavle);
   document.querySelectorAll("[data-endre-oppslag]").forEach(b => b.addEventListener("click", () => {
     const o = S.oppslag.find(x => x.id === Number(b.dataset.endreOppslag));
     if (!o) return;
     endrerId = o.id;
     $("#o-tittel").value = o.tittel; $("#o-tekst").value = o.tekst; $("#o-status").value = o.status;
-    $("#o-overskrift").textContent = "Endre oppslag"; $("#o-lagre").textContent = "Lagre endringer"; $("#o-avbryt").hidden = false;
-    $("#o-tittel").focus();
+    $("#o-overskrift").textContent = "Endre oppslag"; $("#o-lagre").textContent = "Lagre endringer";
+    aapne();
   }));
-  $("#o-avbryt").addEventListener("click", visTavle);
   skjema.addEventListener("submit", async e => {
     e.preventDefault();
-    const rad = { tittel: $("#o-tittel").value.trim(), tekst: $("#o-tekst").value.trim(), status: $("#o-status").value };
-    if (!rad.tittel) return visToast("Skriv en tittel.");
+    const rad = { tittel: $("#o-tittel").value.trim(), tekst: $("#o-tekst").value.trim(), status: admin ? $("#o-status").value : "onske" };
+    if (!rad.tittel) return visToast(admin ? "Skriv en tittel." : "Skriv hva du ønsker deg.");
     const knapp = $("#o-lagre"); knapp.disabled = true;
     const q = sb.from("oppslag");
     const { data, error } = await (endrerId ? q.update(rad).eq("id", endrerId) : q.insert(rad)).select("id");
     if (error || !data.length) { knapp.disabled = false; return visToast(error ? norskFeil(error) : "Oppslaget kunne ikke lagres. Det kan være slettet."); }
-    ferdig(endrerId ? "Oppslaget er lagret" : "Oppslaget er lagt ut");
+    ferdig(endrerId ? "Oppslaget er lagret" : admin ? "Oppslaget er lagt ut" : "Takk! Ønsket er sendt inn");
   });
   document.querySelectorAll("[data-slett-oppslag]").forEach(b => b.addEventListener("click", () => {
     const boks = b.closest("li").querySelector(".oppslag-bekreft");
-    boks.innerHTML = `<div class="bekreft"><span>Vil du slette oppslaget? Det kan ikke angres.</span>
+    boks.innerHTML = `<div class="bekreft"><span>Vil du slette dette? Det kan ikke angres.</span>
       <div class="knapper"><button type="button" class="knapp fare" data-ja>Ja, slett</button><button type="button" class="knapp sek" data-nei>Avbryt</button></div></div>`;
     boks.querySelector("[data-nei]").addEventListener("click", () => { boks.innerHTML = ""; });
     boks.querySelector("[data-ja]").addEventListener("click", async e => {
       e.target.disabled = true;
-      const { error } = await sb.from("oppslag").delete().eq("id", Number(b.dataset.slettOppslag));
+      const { data, error } = await sb.from("oppslag").delete().eq("id", Number(b.dataset.slettOppslag)).select("id");
       if (error) { e.target.disabled = false; return visToast(norskFeil(error)); }
-      ferdig("Oppslaget er slettet");
+      ferdig(data.length ? "Slettet" : "Kunne ikke slettes. Admin kan ha tatt ønsket videre.");
     });
   }));
 }
