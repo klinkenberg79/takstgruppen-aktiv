@@ -41,6 +41,7 @@ test.describe("Info", () => {
     await expect(page.getByRole("heading", { name: "Fra Strava" })).toBeVisible();
     await expect(page.getByRole("heading", { name: "Personvern" })).toBeVisible();
     await expect(page.locator("#personvern")).toContainText("Dette lagres om deg");
+    await expect(page.locator('#personvern a[href^="mailto:"]')).toBeVisible();
   });
 });
 
