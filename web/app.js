@@ -867,14 +867,13 @@ function visInternt() {
 // Info: hvordan appen virker (tallene hentes fra reglene, så teksten
 // alltid stemmer med poengberegningen)
 // ---------------------------------------------------------------------
-// Personvern: fyll inn navn, e-post eller telefon til den som svarer på
-// spørsmål. Er feltet tomt, viser siden til admin.
-const PERSONVERN = { ansvarlig: "Takstgruppen", kontakt: "" };
+// Personvern: hvem som svarer på spørsmål. Vises for alle deltakere.
+const PERSONVERN = { ansvarlig: "Takstgruppen", kontakt: "Bjørnar O. Klinkenberg", epost: "bjornar@takstgruppen.as" };
 
 // Teksten skal stemme med det appen faktisk gjør. Oppdater den når det endres
 // hva som lagres, hvem som ser det, eller hvor databasen ligger.
 function personvernHtml() {
-  const kontakt = PERSONVERN.kontakt ? esc(PERSONVERN.kontakt) : "admin for appen";
+  const kontakt = `<b>${esc(PERSONVERN.kontakt)}</b> på <a href="mailto:${esc(PERSONVERN.epost)}">${esc(PERSONVERN.epost)}</a>`;
   return `<section class="kort" id="personvern">
       <h2>Personvern</h2>
       <p class="dempet liten">${esc(PERSONVERN.ansvarlig)} er ansvarlig for opplysningene i appen. De brukes til å regne poeng, vise lag og lister, kåre vinnere og trekke premier.</p>
@@ -898,7 +897,7 @@ function personvernHtml() {
       <h3>Hvor lenge de lagres</h3>
       <p class="dempet liten">Opplysningene blir liggende til du eller admin sletter dem. Kobler du fra Strava, slettes nøkkelen, men øktene som er hentet blir liggende. Loggen over endrede og slettede økter tømmes ikke automatisk.</p>
       <h3>Dine rettigheter</h3>
-      <p class="dempet liten">Du kan be om innsyn, få en kopi, få feil rettet, protestere mot bruken og få kontoen og opplysningene dine slettet. Ta kontakt med <b>${kontakt}</b>. Du kan også klage til <a href="https://www.datatilsynet.no" target="_blank" rel="noopener">Datatilsynet</a>.</p>
+      <p class="dempet liten">Du kan be om innsyn, få en kopi, få feil rettet, protestere mot bruken og få kontoen og opplysningene dine slettet. Ta kontakt med ${kontakt}. Du kan også klage til <a href="https://www.datatilsynet.no" target="_blank" rel="noopener">Datatilsynet</a>.</p>
     </section>`;
 }
 
