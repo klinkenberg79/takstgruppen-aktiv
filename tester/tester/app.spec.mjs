@@ -371,6 +371,93 @@ test.describe("Intern og ekstern", () => {
   });
 });
 
+test.describe("Moderator", () => {
+  const kort = (page, tittel) => page.locator("section.kort", { has: page.getByRole("heading", { name: tittel, exact: true }) });
+
+  test("admin velger og fjerner en moderator @pc", async ({ page }) => {
+    await loggInn(page, BRUKER.admin);
+    await gaTil(page, "profil");
+    const boks = kort(page, "Admin: moderatorer");
+    await expect(boks.locator("li", { hasText: "Test Moderator" })).toBeVisible();
+    await page.getByLabel("Ny moderator").selectOption({ label: "Siri Kollega (siri.kollega@test.takstgruppen.as)" });
+    await page.getByRole("button", { name: "Gjør til moderator" }).click();
+    await expect(toast(page)).toHaveText("Siri Kollega er nå moderator");
+    await expect(boks.locator("li", { hasText: "Siri Kollega" })).toBeVisible();
+    await page.getByRole("button", { name: "Fjern Siri Kollega som moderator" }).click();
+    await expect(toast(page)).toHaveText("Siri Kollega er ikke lenger moderator");
+    await expect(boks.locator("li", { hasText: "Siri Kollega" })).toHaveCount(0);
+  });
+
+  test("moderator legger inn en gammel økt for en deltaker og sletter den", async ({ page }) => {
+    await loggInn(page, BRUKER.moderator);
+    await registrerOkt(page, { type: "gatur", min: 40, beskrivelse: "Moderators økt" });
+    await page.getByLabel("Registrer for").selectOption({ label: "Per Kollega" });
+    await page.locator(".datovalg label", { hasText: "Annen dato" }).click();
+    await page.getByLabel("Velg dato").fill(await page.evaluate(() => leggTil(IDAG, -10)));
+    await page.getByRole("button", { name: "Lagre økt" }).click();
+    await expect(toast(page)).toHaveText("Økt lagret for Per Kollega");
+    const rad = page.locator("#deltakerokter .okt", { hasText: "Moderators økt" });
+    await rad.click();
+    await page.getByRole("button", { name: "Slett økt" }).click();
+    await page.getByRole("button", { name: "Ja, slett" }).click();
+    await expect(toast(page)).toHaveText("Økten er slettet");
+    await expect(rad).toHaveCount(0);
+  });
+
+  test("moderator flytter folk mellom lag, men ser ikke admin-innstillingene @pc", async ({ page }) => {
+    await loggInn(page, BRUKER.moderator);
+    await gaTil(page, "profil");
+    await expect(page.locator(".profilhode")).toContainText("Moderator");
+    await expect(page.getByRole("heading", { name: /^Admin/ })).toHaveCount(0);
+    for (const lag of ["Flyttelaget", "Testlaget"]) {
+      await page.locator("#l-person").selectOption({ label: await page.locator("#l-person option", { hasText: "Per Kollega" }).textContent() });
+      await page.locator("#l-lag").selectOption({ label: await page.locator("#l-lag option", { hasText: lag }).textContent() });
+      await kort(page, "Moderator: lag").getByRole("button", { name: "Flytt" }).click();
+      await expect(toast(page)).toHaveText(`Per Kollega er flyttet til ${lag}`);
+    }
+  });
+
+  test("moderator godkjenner en flagget økt", async ({ page }) => {
+    await loggInn(page, BRUKER.moderator);
+    await page.evaluate(async () => {
+      const per = S.personer.find(p => p.navn === "Per Kollega").id;
+      await sb.from("aktiviteter").insert({ deltaker_id: per, kilde: "manuell", type_kode: "gatur", start: new Date(Date.now() - 20 * 864e5).toISOString(), varighet_min: 400 });
+      await oppdater("profil");
+    });
+    const rad = kort(page, "Moderator: flaggede økter").locator("li", { hasText: "Per Kollega" });
+    await rad.getByRole("button", { name: "Godkjenn" }).click();
+    await expect(toast(page)).toHaveText("Økten er godkjent");
+    await expect(rad).toHaveCount(0);
+  });
+
+  // Prøver direkte mot databasen, forbi appen.
+  test("databasen stopper moderator fra å endre innstillinger og roller", async ({ page }) => {
+    await loggInn(page, BRUKER.moderator);
+    const svar = await page.evaluate(async () => {
+      const per = S.personer.find(p => p.navn === "Per Kollega").id;
+      const okt = (ekstra, dager = 0) => sb.from("aktiviteter").insert({ deltaker_id: per, kilde: "manuell", type_kode: "gatur",
+        start: new Date(Date.now() - dager * 864e5).toISOString(), varighet_min: 30, ...ekstra });
+      const stoppet = async q => { const { data, error } = await q; return !!error || !data?.length; };
+      return {
+        gjorSegTilAdmin: await stoppet(sb.from("deltakere").update({ er_admin: true }).eq("id", S.uid).select("id")),
+        velgModerator: !!(await sb.rpc("sett_moderator", { p_deltaker_id: per, p_moderator: true })).error,
+        velgIntern: !!(await sb.rpc("sett_tilknytning", { p_deltaker_id: S.uid, p_tilknytning: "intern" })).error,
+        andresProfil: await stoppet(sb.from("deltakere").update({ navn: "Feil" }).eq("id", per).select("id")),
+        slettDeltaker: await stoppet(sb.from("deltakere").delete().eq("id", per).select("id")),
+        nyAksjon: await stoppet(sb.from("aksjoner").insert({ navn: "Prøveaksjon moderator", startdato: IDAG, sluttdato: IDAG }).select("id")),
+        endreAksjon: await stoppet(sb.from("aksjoner").update({ navn: "Feil" }).eq("id", S.aksjon.id).select("id")),
+        giTilgang: await stoppet(sb.from("tillatte_eposter").insert({ epost: "x@ny-partner.test.takstgruppen.as" }).select("epost")),
+        lesLogg: await stoppet(sb.from("endringslogg").select("id").limit(1)),
+        slettAndresLag: await stoppet(sb.from("lag").delete().eq("navn", "Testlaget").select("id")),
+        framITid: !!(await okt({}, -2)).error,
+        falskStravaOkt: !!(await okt({ kilde: "strava", strava_aktivitet_id: 1 })).error,
+        iAndresNavn: !!(await okt({ registrert_av: per })).error,
+      };
+    });
+    expect(Object.entries(svar).filter(([, stoppet]) => !stoppet).map(([hva]) => hva)).toEqual([]);
+  });
+});
+
 test.describe("Feed", () => {
   test("heier på en kollega, kommenterer og sletter kommentaren @pc", async ({ page }) => {
     await loggInn(page, BRUKER.ansatt);
@@ -412,6 +499,17 @@ test.describe("Feed", () => {
 });
 
 test.describe("Tilganger", () => {
+  test("vanlig deltaker kan ikke gjøre seg selv til moderator", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    const svar = await page.evaluate(async () => {
+      const rpc = await sb.rpc("sett_moderator", { p_deltaker_id: S.uid, p_moderator: true });
+      const direkte = await sb.from("deltakere").update({ er_moderator: true }).eq("id", S.uid).select("id");
+      const { data } = await sb.from("deltakere").select("er_moderator").eq("id", S.uid).single();
+      return { rpcFeil: !!rpc.error, direkteFeil: !!direkte.error, moderator: data.er_moderator };
+    });
+    expect(svar).toEqual({ rpcFeil: true, direkteFeil: true, moderator: false });
+  });
+
   test("vanlig deltaker kan ikke gjøre seg selv intern", async ({ page }) => {
     await loggInn(page, BRUKER.ansatt);
     const svar = await page.evaluate(async () => {

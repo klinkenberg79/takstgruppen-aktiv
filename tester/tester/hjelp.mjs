@@ -4,6 +4,7 @@ export const PASSORD = process.env.TEST_PASSORD || "lokal-test-123";
 export const BRUKER = {
   ansatt: "test.ansatt@test.takstgruppen.as",
   admin: "test.admin@test.takstgruppen.as",
+  moderator: "test.moderator@test.takstgruppen.as",
   partner: "test.partner@test.takstgruppen.as",
   intern: "kari.kollega@test.takstgruppen.as",
 };
