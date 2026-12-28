@@ -95,7 +95,7 @@ test.describe("Deltaker", () => {
     const rader = page.locator("ol.rangering > li");
     await expect(rader.first()).toContainText("Siri Kollega");
     await expect(page.locator("ol.rangering")).toContainText("Kari Kollega");
-    // Listene for kvinner og menn viser kjønn og er bare for admin.
+    // Listene for kvinner og menn viser kjønn og er bare for admin og moderator.
     await expect(page.getByRole("button", { name: "Menn" })).toHaveCount(0);
   });
 
@@ -615,37 +615,61 @@ test.describe("Innsyn", () => {
     await expect(page.getByRole("heading", { name: "Logg inn" })).toBeVisible();
     await page.evaluate(() => localStorage.removeItem("ta-side"));
   };
-  // Det brukeren får ut av databasen om Siri og Kari, forbi appen.
-  const hentUt = (page, siri) => page.evaluate(async id => {
+  // Det brukeren får ut av databasen om en annen deltaker, forbi appen.
+  const hentUt = (page, pid) => page.evaluate(async id => {
     const antall = async (tabell, kolonne = "deltaker_id") => (await sb.from(tabell).select("*").eq(kolonne, id)).data.length;
     return {
-      profiler: (await sb.from("deltakere").select("epost, kjonn")).data.length,
+      profil: await antall("deltakere", "id"),
       iListen: (await sb.rpc("deltakerliste")).data.find(p => p.id === id) ?? null,
       okter: await antall("aktiviteter"), gyldige: await antall("aktiviteter_gyldige"), dagspoeng: await antall("dagspoeng"),
       pameldt: await antall("aksjonsdeltakere"), lag: await antall("lagmedlemmer"),
       topp: (await sb.rpc("toppliste", { fra: AARSTART, til: IDAG })).data.filter(r => r.deltaker_id === id).length,
+      feed: (await sb.rpc("aktivitetsfeed")).data.filter(o => o.deltaker_id === id).length,
+      tall: (await sb.rpc("listetall", { p_aksjon_id: S.aksjon.id })).data.filter(t => t.deltaker_id === id).length,
       bidrag: (await sb.rpc("skjulte_lagbidrag", { p_aksjon_id: S.aksjon.id })).data,
-      laget: (({ antall, sum, min, snitt }) => ({ antall, sum, min, snitt }))(lagresultat().find(l => l.navn === "Testlaget")),
+      laget: (({ antall, sum, snitt }) => ({ antall, sum, snitt }))(lagresultat().find(l => l.navn === "Testlaget")),
     };
-  }, siri);
+  }, pid);
+  const idTil = (page, navn) => page.evaluate(n => S.personer.find(p => p.navn === n).id, navn);
 
-  test("e-post og kjønn kan bare leses av en selv og admin", async ({ page }) => {
-    for (const epost of [BRUKER.ansatt, BRUKER.moderator]) {
+  test("andre deltakere får bare navn, firma, lag, summer og enkel øktinfo", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    const kari = await idTil(page, "Kari Kollega");
+    expect(await hentUt(page, kari)).toMatchObject({ profil: 0, okter: 0, gyldige: 0, dagspoeng: 0, pameldt: 0, topp: 0, lag: 1, feed: 3, tall: 3,
+      iListen: { navn: "Kari Kollega", firma: "Takstgruppen (test)", tilknytning: null } });
+    const felter = await page.evaluate(async () => Object.fromEntries(await Promise.all(
+      ["deltakerliste", "aktivitetsfeed"].map(async f => [f, Object.keys((await sb.rpc(f)).data[0]).sort()]))));
+    expect(felter).toEqual({
+      deltakerliste: ["firma", "id", "navn", "skjult_i_lister", "tilknytning"],
+      aktivitetsfeed: ["dato", "deltaker_id", "distanse_km", "id", "notat", "type_kode", "varighet_min"],
+    });
+    const post = page.locator(".feed-post", { hasText: "Sykla til jobben i regnværet" });
+    await expect(post).toContainText("45 min");
+    await expect(post).toContainText("14 km");
+    await expect(post).not.toContainText("Reisevei");
+    await expect(post).not.toContainText("kl.");
+  });
+
+  test("moderator og admin ser alt om deltakerne", async ({ page }) => {
+    for (const epost of [BRUKER.moderator, BRUKER.admin]) {
       await loggInn(page, epost);
-      const svar = await page.evaluate(async () => ({
-        profiler: (await sb.from("deltakere").select("id, epost, kjonn, strava_athlete_id")).data.map(p => p.id === S.uid),
-        felter: Object.keys((await sb.rpc("deltakerliste")).data[0]).sort(),
-        kari: person(S.personer.find(p => p.navn === "Kari Kollega").id),
-      }));
-      expect(svar.profiler).toEqual([true]);
-      expect(svar.felter).toEqual(["firma", "id", "navn", "skjult_i_lister", "tilknytning", "type"]);
-      expect(svar.kari.epost).toBeUndefined();
-      expect(svar.kari.kjonn).toBeUndefined();
+      expect(await page.evaluate(() => S.personer.find(p => p.navn === "Kari Kollega"))).toMatchObject({ epost: BRUKER.intern, kjonn: "kvinne" });
+      expect(await hentUt(page, await idTil(page, "Kari Kollega"))).toMatchObject({ profil: 1, okter: 3, pameldt: 1 });
       await loggUt(page);
     }
+  });
+
+  test("summene fra databasen er de samme som appen regner ut", async ({ page }) => {
     await loggInn(page, BRUKER.admin);
-    const kari = await page.evaluate(() => S.personer.find(p => p.navn === "Kari Kollega"));
-    expect(kari).toMatchObject({ epost: BRUKER.intern, kjonn: "kvinne" });
+    const ulike = await page.evaluate(() => {
+      const nokkel = r => JSON.stringify([r.p.navn, r.min, r.aktiveDager, r.kmFots, r.kmSykkel, r.kmSki, r.variasjon, r.rekke, r.reiseveier, r.poeng]);
+      const fra = { aksjon: S.aksjon.startdato, maned: IDAG.slice(0, 8) + "01", aar: AARSTART };
+      return Object.keys(fra).flatMap(p => {
+        const db = listerader(p).map(nokkel).sort(), app = toppliste(fra[p], IDAG).map(nokkel).sort();
+        return db.length && JSON.stringify(db) === JSON.stringify(app) ? [] : [{ p, db, app }];
+      });
+    });
+    expect(ulike).toEqual([]);
   });
 
   test("skjult deltaker ses bare av seg selv, moderator og admin, men teller for laget", async ({ page }) => {
@@ -658,15 +682,15 @@ test.describe("Innsyn", () => {
       // Siri ser fortsatt seg selv
       await page.reload();
       await expect(page.locator("#sidetittel")).toHaveText("Hjem");
-      expect(await hentUt(page, siri)).toMatchObject({ okter: foer.okter, bidrag: [], laget: foer.laget });
+      expect(await hentUt(page, siri)).toMatchObject({ okter: foer.okter, feed: foer.feed, bidrag: [], laget: foer.laget });
       await loggUt(page);
 
       // En på et annet lag: ingen data, men lagsummen er den samme. Navnet er
       // med fordi Siri har kommentert Karis økt.
       await loggInn(page, BRUKER.ansatt);
       const andre = await hentUt(page, siri);
-      expect(andre).toMatchObject({ profiler: 1, okter: 0, gyldige: 0, dagspoeng: 0, pameldt: 0, lag: 0, topp: 0, laget: foer.laget });
-      expect(andre.iListen).toEqual({ id: siri, navn: "Siri Kollega", type: null, firma: null, tilknytning: null, skjult_i_lister: true });
+      expect(andre).toMatchObject({ profil: 0, okter: 0, gyldige: 0, dagspoeng: 0, pameldt: 0, lag: 0, topp: 0, feed: 0, tall: 0, laget: foer.laget });
+      expect(andre.iListen).toEqual({ id: siri, navn: "Siri Kollega", firma: null, tilknytning: null, skjult_i_lister: true });
       expect(andre.bidrag).toHaveLength(1);
       expect(andre.bidrag[0]).toMatchObject({ deltaker_id: null, navn: null, antall: 1 });
       await expect(page.locator(".feed-post .feed-topp", { hasText: "Siri Kollega" })).toHaveCount(0);
@@ -680,7 +704,8 @@ test.describe("Innsyn", () => {
       // På samme lag: navn og poeng, men ikke øktene
       await loggInn(page, BRUKER.intern);
       const lagkamerat = await hentUt(page, siri);
-      expect(lagkamerat).toMatchObject({ okter: 0, laget: foer.laget });
+      expect(lagkamerat).toMatchObject({ okter: 0, feed: 0, tall: 0, laget: foer.laget });
+      expect(Object.keys(lagkamerat.bidrag[0]).sort()).toEqual(["antall", "deltaker_id", "interne", "interne_poeng", "lag_id", "navn", "poeng"]);
       expect(lagkamerat.bidrag[0]).toMatchObject({ navn: "Siri Kollega", antall: 1 });
       await gaTil(page, "lag");
       await expect(page.locator("ol.mittlag")).toContainText("Siri Kollega");
