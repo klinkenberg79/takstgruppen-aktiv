@@ -108,7 +108,7 @@ form { display: flex; flex-direction: column; gap: 14px; }
 .felt { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .felt label, .felt legend { font-weight: 600; font-size: .88rem; }
 .rad2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-input[type="number"], input[type="time"], select { width: 100%; padding: 11px 12px; border: 1px solid var(--linje); border-radius: 10px; background: var(--flate); font-size: 1rem; }
+input[type="number"], input[type="time"], input[type="date"], select { width: 100%; padding: 11px 12px; border: 1px solid var(--linje); border-radius: 10px; background: var(--flate); font-size: 1rem; }
 .typevalg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border: 0; padding: 0; margin: 0; }
 .typevalg legend { margin-bottom: 6px; }
 .typevalg label { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 1px solid var(--linje); border-radius: 12px; font-size: .8rem; text-align: center; cursor: pointer; background: var(--flate); }
