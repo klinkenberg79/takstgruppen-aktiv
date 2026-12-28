@@ -16,7 +16,8 @@ values ('test.takstgruppen.as', 'ansatt', 'Takstgruppen (test)')
 on conflict (domene) do nothing;
 
 insert into public.tillatte_eposter (epost, type, navn, firma)
-values ('test.partner@test.takstgruppen.as', 'ekstern', 'Test Partner', 'Testpartner AS')
+values ('test.partner@test.takstgruppen.as', 'ekstern', 'Test Partner', 'Testpartner AS'),
+       ('slett.meg@test.takstgruppen.as', 'ekstern', 'Slett Meg', 'Testpartner AS')
 on conflict (epost) do update set type = excluded.type, navn = excluded.navn, firma = excluded.firma;
 
 -- 2) En aksjon som alltid pågår: startet for 3 dager siden (så lagbytte

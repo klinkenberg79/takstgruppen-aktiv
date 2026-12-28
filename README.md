@@ -63,6 +63,6 @@ Visninger og funksjoner:
 - `sett_moderator(id, ja/nei)`: admin velger moderatorer (`deltakere.er_moderator`). De kan rette økter og lag for alle, men ikke endre innstillinger. Sjekkes med `app.kan_moderere()`.
 - `deltakerliste()`, `aktivitetsfeed()`, `listetall(aksjon)` og `skjulte_lagbidrag(aksjon)`: alt vanlige deltakere kan se om andre (navn, firma, lag, poeng, summer og enkel øktinfo fra de siste 14 dagene). Tabellene og visningene over gir bare egne rader, og alle rader for admin og moderator.
 - `vurder_flagg(id, godkjent)`: admin eller moderator godkjenner eller sletter en flagget økt.
-- `slett_min_konto()`: deltakeren sletter seg selv og alle data.
+- `slett_min_konto()`: deltakeren sletter seg selv og alle data, også fra `endringslogg`. Den eneste admin blir stoppet.
 
 Regelgrunnlaget står i dokumentet «Poeng- og regelmodell – Takstgruppen Aktiv».

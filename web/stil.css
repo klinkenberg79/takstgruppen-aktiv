@@ -281,10 +281,12 @@ nav.faner button[data-side="registrer"][aria-current="page"] { color: var(--ener
   /* Profil og admin: kortene flyter i to spalter */
   main[data-side="profil"] { display: block; columns: 2; column-gap: 20px; }
   main[data-side="profil"] > * { break-inside: avoid; margin-bottom: 20px; }
-  main[data-side="profil"] > #adminplass, main[data-side="profil"] > #loggut { column-span: all; }
+  main[data-side="profil"] > #adminplass, main[data-side="profil"] > :is(#loggut, #slettkonto) { column-span: all; }
   #adminplass:empty { display: none; }
   #adminplass { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; }
   #loggut { display: block; width: auto; padding-inline: 28px; }
+  #slettkonto .knapp { width: auto; padding-inline: 28px; }
+  #slettkonto-skjema { max-width: 620px; }
   main > p, main > .innlogging { grid-column: 1 / -1; }
 }
 @media (min-width: 1400px) {

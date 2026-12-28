@@ -10,6 +10,8 @@ export const TESTBRUKERE = [
   { epost: "kari.kollega@test.takstgruppen.as", navn: "Kari Kollega" },
   { epost: "per.kollega@test.takstgruppen.as", navn: "Per Kollega" },
   { epost: "siri.kollega@test.takstgruppen.as", navn: "Siri Kollega" },
+  // Sletter seg selv i testen «Slett konto», og lages på nytt neste gang.
+  { epost: "slett.meg@test.takstgruppen.as", navn: "Slett Meg" },
 ];
 
 async function main() {

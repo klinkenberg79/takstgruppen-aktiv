@@ -830,3 +830,78 @@ test.describe("Innsyn", () => {
     }
   });
 });
+
+test.describe("Slett konto", () => {
+  test("den eneste admin får ikke slette seg selv", async ({ page }) => {
+    await loggInn(page, BRUKER.admin);
+    // Staging kan ha flere admin, så de andre skjules bare i visningen.
+    await page.evaluate(() => S.personer.forEach(p => { if (p.id !== S.uid) p.admin = false; }));
+    await gaTil(page, "profil");
+    await expect(page.locator("#slettkonto")).toContainText("Du er den eneste admin");
+    await expect(page.locator("#slettkonto button")).toHaveCount(0);
+  });
+
+  test("deltaker kan ikke slette profiler direkte i databasen", async ({ page }) => {
+    await loggInn(page, BRUKER.ansatt);
+    const feil = await page.evaluate(async () => !!(await sb.from("deltakere").delete().eq("id", S.uid)).error);
+    expect(feil).toBe(true);
+  });
+
+  test("deltaker sletter kontoen sin, og alt forsvinner", async ({ page }) => {
+    test.setTimeout(120_000);
+    await loggInn(page, BRUKER.slettes);
+    // Noe i alle tabellene: økt som er endret (gir loggrad), lag, kommentar, heiarop og ønske.
+    const { uid, feil } = await page.evaluate(async () => {
+      const feil = [], sjekk = r => { if (r.error) feil.push(r.error.message); return r.data; };
+      const okt = sjekk(await sb.from("aktiviteter").insert({ deltaker_id: S.uid, kilde: "manuell", type_kode: "gatur",
+        start: new Date().toISOString(), varighet_min: 30, notat: "Hemmelig tur" }).select("id").single());
+      sjekk(await sb.from("aktiviteter").update({ varighet_min: 40 }).eq("id", okt.id));
+      const lag = sjekk(await sb.from("lag").insert({ aksjon_id: S.aksjon.id, navn: "Slettelaget", opprettet_av: S.uid }).select("id").single());
+      sjekk(await sb.from("lagmedlemmer").insert({ aksjon_id: S.aksjon.id, deltaker_id: S.uid, lag_id: lag.id }));
+      const kari = feedOkter().find(o => o.notat === "Sykla til jobben i regnværet").id;
+      sjekk(await sb.from("heiarop").insert({ aktivitet_id: kari }));
+      sjekk(await sb.from("kommentarer").insert({ aktivitet_id: kari, tekst: "Slettes snart" }));
+      sjekk(await sb.from("oppslag").insert({ tittel: "Prøveoppslag slettet konto", status: "onske" }));
+      return { uid: S.uid, feil };
+    });
+    expect(feil).toEqual([]);
+
+    await gaTil(page, "profil");
+    await page.getByRole("button", { name: "Slett kontoen min" }).click();
+    const slett = page.getByRole("button", { name: "Slett for godt" });
+    await expect(slett).toBeDisabled();
+    await page.getByRole("button", { name: "Avbryt" }).click();
+    await expect(slett).toHaveCount(0);
+    await page.getByRole("button", { name: "Slett kontoen min" }).click();
+    await page.getByLabel("Skriv SLETT for å bekrefte").fill("slett");
+    await slett.click();
+    await expect(toast(page)).toHaveText("Kontoen din er slettet");
+    await expect(page.getByRole("heading", { name: "Logg inn" })).toBeVisible();
+
+    await page.getByLabel("E-post").fill(BRUKER.slettes);
+    await page.getByLabel("Passord").fill(PASSORD);
+    await page.locator("#innskjema button[type=submit]").click();
+    await expect(page.locator("#i-feil")).toHaveText("Feil e-post eller passord.");
+
+    // Admin ser alt, og finner ingen spor. Ønsket står igjen uten navn.
+    await loggInn(page, BRUKER.admin);
+    const igjen = await page.evaluate(async ({ id, epost }) => {
+      const antall = async (tabell, kolonne, verdi = id) => {
+        const { data, error } = await sb.from(tabell).select("*").eq(kolonne, verdi);
+        return error ? error.message : data.length;
+      };
+      const oppslag = (await sb.rpc("oppslagsliste")).data.find(o => o.tittel === "Prøveoppslag slettet konto");
+      await sb.from("oppslag").delete().eq("id", oppslag.id);
+      return {
+        profil: await antall("deltakere", "id"), okter: await antall("aktiviteter", "deltaker_id"),
+        pameldt: await antall("aksjonsdeltakere", "deltaker_id"), lagplass: await antall("lagmedlemmer", "deltaker_id"),
+        lag: await antall("lag", "navn", "Slettelaget"), heiarop: await antall("heiarop", "deltaker_id"),
+        kommentarer: await antall("kommentarer", "deltaker_id"), tilgang: await antall("tillatte_eposter", "epost", epost),
+        loggGammel: await antall("endringslogg", "gammel->>deltaker_id"), loggNy: await antall("endringslogg", "ny->>deltaker_id"),
+        onskeNavn: oppslag.innsendernavn, onskeInnsender: oppslag.innsender,
+      };
+    }, { id: uid, epost: BRUKER.slettes });
+    expect(igjen).toEqual({ profil: 0, okter: 0, pameldt: 0, lagplass: 0, lag: 0, heiarop: 0, kommentarer: 0, tilgang: 0,
+      loggGammel: 0, loggNy: 0, onskeNavn: null, onskeInnsender: null });
+  });
+});
