@@ -8,6 +8,7 @@ export const BRUKER = {
   partner: "test.partner@test.takstgruppen.as",
   siri: "siri.kollega@test.takstgruppen.as",
   intern: "kari.kollega@test.takstgruppen.as",
+  slettes: "slett.meg@test.takstgruppen.as",
 };
 
 // Alle tester feiler hvis appen krasjer med en JavaScript-feil.

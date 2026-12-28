@@ -965,9 +965,9 @@ function personvernHtml() {
       <h3>Hvor opplysningene ligger</h3>
       <p class="dempet liten">Databasen og innloggingen ligger hos Supabase, på servere i Irland. Nettsiden hentes fra GitHub, og skrifter og programkode fra Google og jsDelivr. De kan da se IP-adressen din. Appen har ingen reklame eller sporing, og nettleseren husker bare innloggingen og noen enkle valg.</p>
       <h3>Hvor lenge de lagres</h3>
-      <p class="dempet liten">Opplysningene blir liggende til du eller admin sletter dem. Kobler du fra Strava, slettes nøkkelen, men øktene som er hentet blir liggende. Loggen over endrede og slettede økter tømmes ikke automatisk.</p>
+      <p class="dempet liten">Opplysningene blir liggende til du eller admin sletter dem. Kobler du fra Strava, slettes nøkkelen, men øktene som er hentet blir liggende. Sletter du kontoen, forsvinner også øktene dine fra loggen over endrede og slettede økter. Ønsker på oppslagstavla blir stående uten navn.</p>
       <h3>Dine rettigheter</h3>
-      <p class="dempet liten">Du kan be om innsyn, få en kopi, få feil rettet, protestere mot bruken og få kontoen og opplysningene dine slettet. Ta kontakt med ${kontakt}. Du kan også klage til <a href="https://www.datatilsynet.no" target="_blank" rel="noopener">Datatilsynet</a>.</p>
+      <p class="dempet liten">Du kan slette kontoen og opplysningene dine selv, nederst under <b>Profil</b>. Du kan også be om innsyn, få en kopi, få feil rettet og protestere mot bruken. Ta kontakt med ${kontakt}. Du kan også klage til <a href="https://www.datatilsynet.no" target="_blank" rel="noopener">Datatilsynet</a>.</p>
     </section>`;
 }
 
@@ -1102,9 +1102,11 @@ async function visProfil() {
         <button type="submit" class="knapp sek">Lagre profil</button>
       </form></section>
     <div id="adminplass"></div>
-    <button type="button" class="knapp sek" id="loggut">Logg ut</button>`;
+    <button type="button" class="knapp sek" id="loggut">Logg ut</button>
+    ${slettKontoHtml()}`;
 
   kobleStravaKnapper();
+  kobleSlettKonto();
   $("#loggut").addEventListener("click", () => sb.auth.signOut());
   $("#profilskjema").addEventListener("submit", async e => {
     e.preventDefault();
@@ -1126,6 +1128,64 @@ async function visProfil() {
     kobleAdminLag();
     kobleFlaggede();
   }
+}
+
+// ---------------------------------------------------------------------
+// Slett egen konto. Databasen (slett_min_konto) sletter brukeren og alt som
+// hører til, tømmer endringsloggen og stopper den eneste admin.
+// ---------------------------------------------------------------------
+function slettKontoHtml() {
+  // Admin ser alle deltakerne, så listen viser om det finnes en admin til.
+  const eneste = S.meg.er_admin && !S.personer.some(p => p.admin && p.id !== S.uid);
+  return `<section class="kort" id="slettkonto"><h2>Slett kontoen min</h2>
+      ${eneste ? `<p class="dempet liten">Du er den eneste admin, og kan derfor ikke slette kontoen din. Gjør en annen til admin først.</p>`
+      : `<p class="dempet liten">Sletter brukeren din og alle opplysningene dine for godt.</p>
+      <button type="button" class="knapp fare" id="slettkonto-start">Slett kontoen min</button><div id="slettkonto-boks"></div>`}</section>`;
+}
+
+function kobleSlettKonto() {
+  $("#slettkonto-start")?.addEventListener("click", () => {
+    const start = $("#slettkonto-start"), boks = $("#slettkonto-boks");
+    start.hidden = true;
+    boks.innerHTML = `<form class="bekreft" id="slettkonto-skjema" novalidate>
+      <b>Dette kan ikke angres</b>
+      <ul class="punkter">
+        <li>Profilen, øktene, poengene, kommentarene og tommel opp slettes. Poengene dine forsvinner også fra laget.</li>
+        ${S.meg.strava_athlete_id ? "<li>Strava kobles fra. Øktene dine i Strava blir ikke rørt.</li>" : ""}
+        <li>Et lag du har laget og er alene på, slettes.</li>
+        <li>Ønsker du har sendt til oppslagstavla, blir stående uten navnet ditt. De som ikke er tatt videre av admin, kan du slette selv først.</li>
+        <li>Vil du tilbake senere, må du lage en ny bruker. Har admin lagt deg til med e-postadressen din, må admin gjøre det på nytt.</li>
+      </ul>
+      <div class="felt"><label for="slettkonto-ord">Skriv SLETT for å bekrefte</label><input id="slettkonto-ord" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+      <div class="knapper"><button type="submit" class="knapp fare" disabled>Slett for godt</button><button type="button" class="knapp sek">Avbryt</button></div>
+    </form>`;
+    const skjema = $("#slettkonto-skjema"), ord = $("#slettkonto-ord");
+    const [slett, avbryt] = skjema.querySelectorAll(".knapper button");
+    const bekreftet = () => ord.value.trim().toUpperCase() === "SLETT";
+    ord.focus();
+    ord.addEventListener("input", () => { slett.disabled = !bekreftet(); });
+    avbryt.addEventListener("click", () => { boks.innerHTML = ""; start.hidden = false; start.focus(); });
+    skjema.addEventListener("submit", async e => {
+      e.preventDefault();
+      if (!bekreftet() || slett.disabled) return;
+      slett.disabled = avbryt.disabled = ord.disabled = true; slett.textContent = "Sletter …";
+      // Si fra til Strava først, mens nøkkelen finnes. Svarer ikke tjenesten,
+      // slettes kontoen likevel, og nøkkelen forsvinner med den.
+      let stravaFeil = false;
+      if (S.meg.strava_athlete_id) {
+        try { await Promise.race([strava("koble_fra"), new Promise((_, nei) => setTimeout(() => nei(new Error("Tidsavbrudd")), 10000))]); }
+        catch (err) { console.error(err); stravaFeil = true; }
+      }
+      const { error } = await sb.rpc("slett_min_konto");
+      if (error) {
+        slett.disabled = avbryt.disabled = ord.disabled = false; slett.textContent = "Slett for godt";
+        return visToast(norskFeil(error));
+      }
+      try { localStorage.removeItem("ta-side"); localStorage.removeItem("ta-strava-auto"); } catch (err) {}
+      await sb.auth.signOut({ scope: "local" });  // brukeren finnes ikke lenger på serveren
+      visToast(stravaFeil ? "Kontoen din er slettet. Strava svarte ikke, så fjern gjerne appen i innstillingene i Strava også." : "Kontoen din er slettet");
+    });
+  });
 }
 
 // ---------------------------------------------------------------------
