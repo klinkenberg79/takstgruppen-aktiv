@@ -108,7 +108,7 @@ form { display: flex; flex-direction: column; gap: 14px; }
 .felt { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .felt label, .felt legend { font-weight: 600; font-size: .88rem; }
 .rad2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-input[type="number"], input[type="time"], select { width: 100%; padding: 11px 12px; border: 1px solid var(--linje); border-radius: 10px; background: var(--flate); font-size: 1rem; }
+input[type="number"], input[type="time"], input[type="date"], select { width: 100%; padding: 11px 12px; border: 1px solid var(--linje); border-radius: 10px; background: var(--flate); font-size: 1rem; }
 .typevalg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; border: 0; padding: 0; margin: 0; }
 .typevalg legend { margin-bottom: 6px; }
 .typevalg label { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 1px solid var(--linje); border-radius: 12px; font-size: .8rem; text-align: center; cursor: pointer; background: var(--flate); }
@@ -269,10 +269,14 @@ nav.faner button[data-side="registrer"][aria-current="page"] { color: var(--ener
   .typevalg { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); }
 
   /* Lister: filtre til venstre, listen til høyre */
-  main[data-side="lister"] { grid-template-columns: 320px minmax(0, 1fr); }
-  main[data-side="lister"] .filtre { position: sticky; top: 20px; background: var(--flate); border: 1px solid var(--linje); border-radius: 16px; padding: 16px; box-shadow: var(--skygge); gap: 14px; }
-  main[data-side="lister"] .chips { flex-wrap: wrap; overflow: visible; }
+  main:is([data-side="lister"], [data-side="internt"]) { grid-template-columns: 320px minmax(0, 1fr); }
+  main:is([data-side="lister"], [data-side="internt"]) .filtre { position: sticky; top: 20px; background: var(--flate); border: 1px solid var(--linje); border-radius: 16px; padding: 16px; box-shadow: var(--skygge); gap: 14px; }
+  main:is([data-side="lister"], [data-side="internt"]) .chips { flex-wrap: wrap; overflow: visible; }
   .rangering li.meg { margin-inline: -20px; padding-inline: 20px; }
+  main[data-side="internt"] > .nokkeltall { grid-column: 1 / -1; }
+  main[data-side="internt"] > .interne-lag { grid-column: 2; }
+  main[data-side="internt"] { grid-template-rows: auto auto 1fr; }
+  main[data-side="internt"] > .filtre { grid-row: 2 / span 2; }
 
   /* Profil og admin: kortene flyter i to spalter */
   main[data-side="profil"] { display: block; columns: 2; column-gap: 20px; }
@@ -356,3 +360,12 @@ main[data-side="info"] h3:first-of-type { margin-top: 4px; }
   .feed-post:nth-child(2) { border-top: 0; padding-top: 4px; }
   #feed-flere { grid-column: 1 / -1; justify-self: center; width: auto; padding-inline: 28px; }
 }
+
+/* Fanen «Internt» (bare for interne) og adminlisten som styrer den */
+@media (max-width: 959.98px) { nav.faner.med-internt .indre { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+.tilknytningsliste li { align-items: center; }
+.tilknytningsliste li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.tilknytningsliste small { display: block; font-size: .78rem; }
+.tilknytningsliste .segment { flex: none; }
+.tilknytningsliste .segment button { min-width: 74px; }
+.tilknytningsliste .segment button[aria-pressed="true"] { background: var(--primar); color: var(--flate); }

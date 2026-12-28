@@ -49,16 +49,26 @@ const STANDARDREGLER = { min_okt_min: 10, tidstrapp: [[30, 1], [60, 2], [90, 3]]
 const S = {
   uid: null, meg: null, personer: [], typer: [], TYPE: {}, aksjoner: [], aksjon: null, regler: STANDARDREGLER,
   lag: [], lagAv: new Map(), pameldt: new Set(), okter: [],
-  heia: new Map(), komm: new Map(), feedOk: true,
+  heia: new Map(), komm: new Map(), feedOk: true, tilknytningOk: false, moderatorOk: false,
 };
 let side = "hjem", redigerId = null;
+let regFor = null;  // deltakeren admin eller moderator registrerer for (null = seg selv)
 let listeValg = { kategori: "min", periode: "aksjon", kjonn: "alle" };
+let interntValg = { kategori: "poeng", periode: "aksjon", kjonn: "alle" };
 
 const person = id => S.personer.find(p => p.id === id);
+const erIntern = p => p?.tilknytning === "intern";
+const megIntern = () => erIntern(person(S.uid));
+const eksternMerke = p => p.tilknytning === "ekstern" ? '<span class="ekstern">Ekstern</span>' : "";
+// En moderator hjelper deltakerne med økter og lag. Admin kan alt en moderator kan.
+const erModerator = () => !!person(S.uid)?.moderator;
+const kanModerere = () => !!S.meg?.er_admin || erModerator();
+const rollenavn = () => S.meg?.er_admin ? "admin" : "moderator";
+const Rollenavn = () => S.meg?.er_admin ? "Admin" : "Moderator";
 const aksjonAktiv = () => S.aksjon && IDAG >= S.aksjon.startdato && IDAG <= S.aksjon.sluttdato;
 const iAksjon = d => S.aksjon && d >= S.aksjon.startdato && d <= S.aksjon.sluttdato;
 const fristDager = () => S.regler.frist_dager ?? 3;
-const innenforFrist = dato => S.meg?.er_admin || (dagerMellom(dato, IDAG) >= 0 && dagerMellom(dato, IDAG) <= fristDager());
+const innenforFrist = dato => kanModerere() || (dagerMellom(dato, IDAG) >= 0 && dagerMellom(dato, IDAG) <= fristDager());
 
 // ---------------------------------------------------------------------
 // Innlasting
@@ -92,7 +102,10 @@ async function lastData() {
     || aksjoner[aksjoner.length - 1] || null;
   S.regler = Object.assign({}, STANDARDREGLER, S.aksjon?.regler || {});
 
-  const fra = S.aksjon && S.aksjon.startdato < AARSTART ? S.aksjon.startdato : AARSTART;
+  // Litt av fjoråret er med, så feeden, ukas merker og admins etterregistrering
+  // virker over nyttår. Årslistene filtrerer selv på dato.
+  const fjor = leggTil(AARSTART, -60);
+  const fra = S.aksjon && S.aksjon.startdato < fjor ? S.aksjon.startdato : fjor;
   const [okter, lag, medlemmer, pameldte] = await Promise.all([
     hentAlle("aktiviteter", "id, deltaker_id, kilde, type_kode, start, dato, varighet_min, distanse_km, aktiv_reisevei, sammen, notat, flagget",
       q => q.gte("dato", fra).order("id")),
@@ -107,7 +120,34 @@ async function lastData() {
   S.lag = lag;
   S.lagAv = new Map(medlemmer.map(m => [m.deltaker_id, m.lag_id]));
   S.pameldt = new Set(pameldte.map(p => p.deltaker_id));
-  await lastHeiarop();
+  await Promise.all([lastTilknytning(), lastModeratorer(), lastHeiarop()]);
+}
+
+// Intern eller ekstern, valgt av admin. Hentes for seg, så appen virker
+// selv om databasen ikke er oppdatert ennå. Da er ingen interne.
+async function lastTilknytning() {
+  try {
+    const rader = await hentAlle("deltakere", "id, tilknytning", q => q.order("deltakernummer"));
+    const av = new Map(rader.map(x => [x.id, x.tilknytning]));
+    for (const p of S.personer) p.tilknytning = av.get(p.id) ?? null;
+    S.tilknytningOk = true;
+  } catch (e) {
+    for (const p of S.personer) p.tilknytning = p.type === "ekstern" ? "ekstern" : null;
+    S.tilknytningOk = false;
+  }
+}
+
+// Moderatorene hentes også for seg. Mangler kolonnen, er ingen moderator.
+async function lastModeratorer() {
+  try {
+    const rader = await hentAlle("deltakere", "id", q => q.eq("er_moderator", true).order("deltakernummer"));
+    const ider = new Set(rader.map(x => x.id));
+    for (const p of S.personer) p.moderator = ider.has(p.id);
+    S.moderatorOk = true;
+  } catch (e) {
+    for (const p of S.personer) p.moderator = false;
+    S.moderatorOk = false;
+  }
 }
 
 // Heiarop og kommentarer for øktene i feeden. Feiler stille (feeden vises
@@ -266,7 +306,7 @@ function visInnlogging(melding) {
 // ---------------------------------------------------------------------
 // Appskall
 // ---------------------------------------------------------------------
-const SIDETITLER = { hjem: "Hjem", registrer: "Registrer økt", lag: "Lag", lister: "Lister", profil: "Profil", info: "Om appen" };
+const SIDETITLER = { hjem: "Hjem", registrer: "Registrer økt", lag: "Lag", lister: "Lister", internt: "Internt", profil: "Profil", info: "Om appen" };
 function byggSkall() {
   const chip = S.aksjon ? (aksjonAktiv() ? `${S.aksjon.navn} · dag ${dagerMellom(S.aksjon.startdato, IDAG) + 1} av ${dagerMellom(S.aksjon.startdato, S.aksjon.sluttdato) + 1}`
     : IDAG < S.aksjon.startdato ? `${S.aksjon.navn} starter ${langDato(S.aksjon.startdato)}` : `${S.aksjon.navn} er ferdig`) : "Ingen aksjon";
@@ -282,6 +322,7 @@ function byggSkall() {
     <button type="button" data-side="lag"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><circle cx="17" cy="9" r="2.5"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6M15 14.5c3 0 6 1.8 6 5"/></svg>Lag</button>
     <button type="button" data-side="registrer" aria-label="Registrer økt"><span class="pluss"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>Registrer</button>
     <button type="button" data-side="lister"><svg viewBox="0 0 24 24"><path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v2a3 3 0 0 0 3 3M17 6h3v2a3 3 0 0 1-3 3"/></svg>Lister</button>
+    <button type="button" data-side="internt" hidden><svg viewBox="0 0 24 24"><path d="M5 21V4h9v17M14 9h5v12M3 21h18M8 8h3M8 12h3M8 16h3"/></svg>Internt</button>
     <button type="button" data-side="profil"><svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></svg>Profil</button>
     <button type="button" data-side="info"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.01"/></svg>Info</button>
   </div></nav>`;
@@ -289,19 +330,28 @@ function byggSkall() {
 }
 
 function visSide(ny, opts = {}) {
+  if (ny === "internt" && !megIntern()) ny = "hjem";
   side = ny;
+  visInterntFane();
   redigerId = opts.rediger || null;
+  regFor = kanModerere() && opts.deltaker || null;
   $("#sidetittel").textContent = redigerId ? "Endre økt" : SIDETITLER[ny];
   $("#innhold").dataset.side = ny;
   document.querySelectorAll("nav.faner button, .infoknapp").forEach(b => b.dataset.side === ny ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
-  ({ hjem: visHjem, registrer: visRegistrer, lag: visLag, lister: visLister, profil: visProfil, info: visInfo })[ny]();
+  ({ hjem: visHjem, registrer: visRegistrer, lag: visLag, lister: visLister, internt: visInternt, profil: visProfil, info: visInfo })[ny]();
   window.scrollTo(0, 0);
   try { if (ny !== "registrer") localStorage.setItem("ta-side", ny); } catch (e) {}
 }
 
-async function oppdater(nySide = side) {
+// Fanen «Internt» finnes bare for dem admin har merket som interne.
+function visInterntFane() {
+  $('nav.faner button[data-side="internt"]').hidden = !megIntern();
+  $("nav.faner").classList.toggle("med-internt", megIntern());
+}
+
+async function oppdater(nySide = side, opts) {
   try { await lastData(); } catch (e) { visToast(norskFeil(e)); }
-  visSide(nySide);
+  visSide(nySide, opts);
 }
 
 // ---------------------------------------------------------------------
@@ -384,7 +434,7 @@ function visHjem() {
   document.querySelectorAll(".okt[data-id]").forEach(b => b.addEventListener("click", () => {
     const o = S.okter.find(x => x.id === Number(b.dataset.id));
     if (!o) return;
-    if (!innenforFrist(o.dato)) { visToast(`Fristen er ute (${fristDager()} dager). Be admin om å rette.`); return; }
+    if (!innenforFrist(o.dato)) { visToast(`Fristen er ute (${fristDager()} dager). Be admin eller en moderator om å rette.`); return; }
     visSide("registrer", { rediger: o.id });
   }));
 }
@@ -419,11 +469,11 @@ function feedPost(o) {
   const egen = o.pid === S.uid;
   const heia = S.heia.get(o.id) || new Set(), komm = S.komm.get(o.id) || [];
   const harHeiet = heia.has(S.uid);
-  const kommHtml = komm.map(k => `<li><b>${esc(k.pid === S.uid ? "Du" : person(k.pid)?.navn || "Ukjent")}</b> ${esc(k.tekst)}${k.pid === S.uid || S.meg?.er_admin
+  const kommHtml = komm.map(k => `<li><b>${esc(k.pid === S.uid ? "Du" : person(k.pid)?.navn || "Ukjent")}</b> ${esc(k.tekst)}${k.pid === S.uid || kanModerere()
     ? ` <button type="button" class="lenkeknapp slett-komm" data-komm="${k.id}" aria-label="Slett kommentaren">Slett</button>` : ""}</li>`).join("");
   return `<article class="feed-post" data-id="${o.id}">
     <div class="feed-topp"><span class="feed-avatar" aria-hidden="true">${esc(initialer(p.navn))}</span>
-      <div style="min-width:0"><b>${esc(egen ? "Du" : p.navn)}</b>${p.type === "ekstern" ? '<span class="ekstern">Ekstern</span>' : ""}
+      <div style="min-width:0"><b>${esc(egen ? "Du" : p.navn)}</b>${eksternMerke(p)}
       <span class="okt-meta" style="display:block">${esc(pentDato(o.dato))} kl. ${esc(o.start)}</span></div></div>
     <div class="feed-okt"><span class="okt-ikon" style="background:color-mix(in srgb, ${GRUPPEFARGE[t.gruppe]} 16%, transparent);color:${GRUPPEFARGE[t.gruppe]}">${esc(t.kort)}</span>
       <span><span class="okt-navn">${esc(t.navn)}</span> <span class="tall">· ${tid(o.min)}${o.km ? " · " + kmTekst(o.km) : ""}</span>${o.rv ? '<span class="merkelapp ml-rv">Reisevei</span>' : ""}${o.sm ? '<span class="merkelapp ml-sm">Sammen</span>' : ""}${o.kilde === "strava" ? '<span class="merkelapp ml-strava">Strava</span>' : ""}</span></div>
@@ -496,20 +546,28 @@ function kobleFeed() {
 // ---------------------------------------------------------------------
 function visRegistrer() {
   const o = redigerId ? S.okter.find(x => x.id === redigerId) : null;
+  const kanAlle = kanModerere();   // admin og moderator: alle deltakere, uten frist
+  let pid = o ? o.pid : regFor || S.uid;   // hvem økten gjelder (admin og moderator kan velge andre)
   const naa = new Date();
   const v = o || { type: S.typer[0]?.kode, dato: IDAG, start: `${pad(naa.getHours())}:${pad(naa.getMinutes())}`, min: 30, km: null, rv: false, sm: false, notat: "" };
   const datoer = Array.from({ length: fristDager() + 1 }, (_, n) => leggTil(IDAG, -n));
   if (o && !datoer.includes(o.dato)) datoer.push(o.dato);
+  const tidligst = `${Number(AARSTART.slice(0, 4)) - 1}-01-01`;   // fanger opp feil årstall når fristen ikke gjelder
+  const personer = S.personer.slice().sort((a, b) => a.navn.localeCompare(b.navn, "nb"));
   const typer = S.typer.filter(t => t.aktiv || t.kode === v.type);
 
   $("#innhold").innerHTML = `
     <form class="kort" id="oktskjema" novalidate>
+      ${kanAlle && !o ? `<div class="felt"><label for="f-deltaker">Registrer for</label>
+        <select id="f-deltaker"><option value="${esc(S.uid)}">Meg selv</option>${personer.filter(p => p.id !== S.uid).map(p => `<option value="${esc(p.id)}" ${p.id === pid ? "selected" : ""}>${esc(p.navn)}</option>`).join("")}</select></div>` : ""}
+      ${o && pid !== S.uid ? `<p style="margin:0">Økten tilhører <b>${esc(person(pid)?.navn || "Ukjent")}</b>.</p>` : ""}
       <fieldset class="typevalg"><legend>Aktivitet</legend>
         ${typer.map(t => `<label><input type="radio" name="type" value="${esc(t.kode)}" ${t.kode === v.type ? "checked" : ""}><span class="okt-ikon" style="width:30px;height:30px;font-size:.7rem;background:color-mix(in srgb, ${GRUPPEFARGE[t.gruppe]} 16%, transparent);color:${GRUPPEFARGE[t.gruppe]}">${esc(t.kort)}</span>${esc(t.navn)}</label>`).join("")}
       </fieldset>
       <fieldset class="felt" style="border:0;padding:0;margin:0"><legend>Dato</legend>
-        <div class="datovalg">${datoer.map(d => `<label><input type="radio" name="dato" value="${d}" ${d === v.dato ? "checked" : ""}>${esc(pentDato(d))}</label>`).join("")}</div>
-        <span class="dempet liten">Du kan registrere og endre økter inntil ${fristDager()} dager tilbake.</span>
+        <div class="datovalg">${datoer.map(d => `<label><input type="radio" name="dato" value="${d}" ${d === v.dato ? "checked" : ""}>${esc(pentDato(d))}</label>`).join("")}${kanAlle ? `<label><input type="radio" name="dato" value="annen">Annen dato</label>` : ""}</div>
+        ${kanAlle ? `<div class="felt" id="annendato" hidden><label for="f-dato">Velg dato</label><input id="f-dato" type="date" min="${tidligst}" max="${IDAG}"></div>` : ""}
+        <span class="dempet liten">${kanAlle ? `Fristen på ${fristDager()} dager gjelder ikke for deg som ${rollenavn()}.` : `Du kan registrere og endre økter inntil ${fristDager()} dager tilbake.`}</span>
       </fieldset>
       <div class="rad2">
         <div class="felt"><label for="f-start">Starttid</label><input id="f-start" type="time" value="${esc(v.start)}" required></div>
@@ -527,32 +585,57 @@ function visRegistrer() {
         <button type="button" class="knapp sek" id="avbryt">Avbryt</button>
       </div>
       ${o && o.kilde === "strava" ? `<p class="dempet liten">Økten kom fra Strava. Endringene dine blir ikke overskrevet ved neste import.</p>` : ""}
-    </form>`;
+    </form>
+    ${kanAlle && !o ? `<div id="deltakerokter"></div>` : ""}`;
 
   const skjema = $("#oktskjema");
+  const valgtDato = () => {
+    const d = skjema.querySelector("input[name=dato]:checked")?.value || IDAG;
+    return d === "annen" ? $("#f-dato").value : d;
+  };
   const les = () => ({
     type: skjema.querySelector("input[name=type]:checked")?.value,
-    dato: skjema.querySelector("input[name=dato]:checked")?.value || IDAG,
+    dato: valgtDato(),
     start: $("#f-start").value || "12:00",
     min: Math.round(Number($("#f-min").value)),
     km: $("#f-km").value === "" ? null : Math.round(Number(String($("#f-km").value).replace(",", ".")) * 10) / 10,
     rv: $("#f-rv").checked, sm: $("#f-sm").checked,
     notat: $("#f-notat").value.trim().slice(0, 200),
   });
-  const dagPoeng = liste => (dagspoeng(liste, false).get(S.uid + "|" + liste[0]?.dato) || { poeng: 0, min: 0 });
+  const dagPoeng = liste => (dagspoeng(liste, false).get(pid + "|" + liste[0]?.dato) || { poeng: 0, min: 0 });
   const oppdaterForhand = () => {
     const ny = les();
-    const andre = gyldige(S.okter).filter(x => x.pid === S.uid && x.dato === ny.dato && x.id !== redigerId);
+    const andre = gyldige(S.okter).filter(x => x.pid === pid && x.dato === ny.dato && x.id !== redigerId);
     const fr = andre.length ? dagPoeng(andre).poeng : 0;
-    const etter = dagspoeng(andre.concat([{ ...ny, pid: S.uid }]), false).get(S.uid + "|" + ny.dato);
+    const etter = dagspoeng(andre.concat([{ ...ny, pid }]), false).get(pid + "|" + ny.dato);
     let tekst;
-    if (!iAksjon(ny.dato)) tekst = "Dagen er utenfor aksjonen, så økten teller bare i helårslistene.";
+    if (!ny.dato) tekst = "Velg en dato.";
+    else if (!iAksjon(ny.dato) && ny.dato < AARSTART) tekst = "Dagen er i fjor, så økten lagres, men teller ikke i årets lister.";
+    else if (!iAksjon(ny.dato)) tekst = "Dagen er utenfor aksjonen, så økten teller bare i helårslistene.";
     else if (!(ny.min >= S.regler.min_okt_min)) tekst = `Økter under ${S.regler.min_okt_min} minutter gir ikke poeng.`;
     else { const pe = etter ? etter.poeng : 0;
       tekst = `${esc(pentDato(ny.dato))}: <b class="tall">${fr} → ${pe}</b> poeng${pe > fr ? ` <span style="color:var(--god);font-weight:600">(+${pe - fr})</span>` : ""}<br><span class="dempet liten">${tid(etter ? etter.min : 0)} aktiv tid denne dagen</span>`;
-      if (!S.pameldt.has(S.uid)) tekst += `<br><span class="liten">Meld deg på aksjonen på Hjem for at poengene skal telle.</span>`; }
+      if (!S.pameldt.has(pid)) tekst += `<br><span class="liten">${pid === S.uid ? "Meld deg på aksjonen på Hjem for at poengene skal telle." : `${esc(person(pid)?.navn)} er ikke påmeldt aksjonen, så poengene teller ikke ennå.`}</span>`; }
     $("#forhand").innerHTML = tekst;
   };
+  // En annen deltaker er valgt: vis øktene til personen, så man ser
+  // hva som alt er registrert og kan rette dem.
+  const visDeltakerokter = () => {
+    const boks = $("#deltakerokter"); if (!boks) return;
+    if (pid === S.uid) { boks.innerHTML = ""; return; }
+    const siste = S.okter.filter(x => x.pid === pid).sort((a, b) => b.t0 - a.t0).slice(0, 10);
+    boks.innerHTML = `<section class="kort"><div class="kort-tittel"><h2>Siste økter for ${esc(person(pid)?.navn)}</h2><span class="dempet liten">Trykk for å endre</span></div>
+      <div class="okter">${siste.map(oktRad).join("") || `<p class="dempet">Ingen økter ennå.</p>`}</div></section>`;
+    boks.querySelectorAll(".okt[data-id]").forEach(b => b.addEventListener("click", () => visSide("registrer", { rediger: Number(b.dataset.id) })));
+  };
+  // Etter lagring: egne økter vises på Hjem, andres i listen under skjemaet.
+  const tilbake = () => pid === S.uid ? oppdater("hjem") : oppdater("registrer", { deltaker: pid });
+  $("#f-deltaker")?.addEventListener("change", e => { pid = e.target.value; visDeltakerokter(); });
+  skjema.addEventListener("change", e => {
+    if (e.target.name !== "dato" || !$("#annendato")) return;
+    $("#annendato").hidden = e.target.value !== "annen";
+  });
+  visDeltakerokter();
   skjema.addEventListener("input", oppdaterForhand);
   skjema.addEventListener("change", oppdaterForhand);
   oppdaterForhand();
@@ -562,27 +645,31 @@ function visRegistrer() {
     const ny = les(), feil = $("#feil"), knapp = skjema.querySelector("button[type=submit]");
     const visFeil = t => { feil.textContent = t; feil.hidden = false; };
     if (!ny.type) return visFeil("Velg en aktivitet.");
+    if (!ny.dato) return visFeil("Velg en dato.");
+    if (kanAlle && ny.dato > IDAG) return visFeil("Datoen kan ikke være fram i tid.");
+    if (kanAlle && ny.dato < tidligst) return visFeil(`Datoen kan ikke være før ${langDato(tidligst)} ${tidligst.slice(0, 4)}.`);
     if (!Number.isFinite(ny.min) || ny.min < 1 || ny.min > 1440) return visFeil("Skriv inn varighet i minutter, mellom 1 og 1440.");
     if (ny.km !== null && (!Number.isFinite(ny.km) || ny.km < 0)) return visFeil("Distansen må være et tall, for eksempel 5,2.");
     const [y, m, d] = ny.dato.split("-").map(Number), [hh, mm] = ny.start.split(":").map(Number);
     const rad = { type_kode: ny.type, start: new Date(y, m - 1, d, hh, mm).toISOString(), varighet_min: ny.min, distanse_km: ny.km, aktiv_reisevei: ny.rv, sammen: ny.sm, notat: ny.notat || null };
-    const fr = dagPoeng(gyldige(S.okter).filter(x => x.pid === S.uid && x.dato === ny.dato)).poeng;
+    const fr = dagPoeng(gyldige(S.okter).filter(x => x.pid === pid && x.dato === ny.dato)).poeng;
     knapp.disabled = true; knapp.textContent = "Lagrer …";
     const { error } = o
       ? await sb.from("aktiviteter").update(rad).eq("id", o.id)
-      : await sb.from("aktiviteter").insert({ ...rad, deltaker_id: S.uid, kilde: "manuell" });
+      : await sb.from("aktiviteter").insert({ ...rad, deltaker_id: pid, kilde: "manuell" });
     if (error) { knapp.disabled = false; knapp.textContent = o ? "Lagre endringer" : "Lagre økt"; return visFeil(norskFeil(error)); }
-    await oppdater("hjem");
-    const etter = dagPoeng(gyldige(S.okter).filter(x => x.pid === S.uid && x.dato === ny.dato)).poeng;
-    visToast(o ? "Endringen er lagret" : etter > fr ? `Økt lagret · +${etter - fr} poeng` : "Økt lagret");
+    await tilbake();
+    const etter = dagPoeng(gyldige(S.okter).filter(x => x.pid === pid && x.dato === ny.dato)).poeng;
+    const lagret = pid === S.uid ? "Økt lagret" : `Økt lagret for ${person(pid)?.navn}`;
+    visToast(o ? "Endringen er lagret" : etter > fr ? `${lagret} · +${etter - fr} poeng` : lagret);
   });
-  $("#avbryt").addEventListener("click", () => visSide("hjem"));
+  $("#avbryt").addEventListener("click", () => o && pid !== S.uid ? visSide("registrer", { deltaker: pid }) : visSide("hjem"));
   if (o) $("#slett").addEventListener("click", () => {
     $("#bekreftboks").innerHTML = `<div class="bekreft"><span>Vil du slette økten? Dette kan ikke angres.</span><button type="button" class="knapp fare" id="jaslett">Ja, slett</button></div>`;
     $("#jaslett").addEventListener("click", async () => {
       const { error } = await sb.from("aktiviteter").delete().eq("id", o.id);
       if (error) return visToast(norskFeil(error));
-      await oppdater("hjem"); visToast("Økten er slettet");
+      await tilbake(); visToast("Økten er slettet");
     });
   });
 }
@@ -598,16 +685,16 @@ function visLag() {
   const mitt = lag.find(l => l.id === mittId);
   const maksStr = S.regler.lag?.maks ?? 6;
   const byttefrist = leggTil(S.aksjon.startdato, S.regler.lagbytte_dager ?? 7);
-  const kanBytte = IDAG < byttefrist || S.meg?.er_admin;
+  const kanBytte = IDAG < byttefrist || kanModerere();
   const antallI = id => [...S.lagAv.values()].filter(v => v === id).length;
-  // «Nytt lag» i lagkonkurransen: for alle som er på et lag (mens lagbytte er åpent), og alltid for admin.
-  const visNyttLag = (mitt && kanBytte) || S.meg?.er_admin;
+  // «Nytt lag» i lagkonkurransen: for alle som er på et lag (mens lagbytte er åpent), og alltid for admin og moderator.
+  const visNyttLag = (mitt && kanBytte) || kanModerere();
 
   let html = "";
   if (mitt) {
     html += `<section class="kort"><div class="kort-tittel"><h2>${esc(mitt.navn)}</h2><span class="dempet liten">Ditt lag</span></div>
       <ol class="rangering mittlag">${mitt.medlemmer.slice().sort((a, b) => b.poeng - a.poeng).map(r => `
-        <li class="${r.p.id === S.uid ? "meg" : ""}"><span style="min-width:0"><span class="navn" style="display:block">${esc(r.p.navn)}${r.p.type === "ekstern" ? '<span class="ekstern">Ekstern</span>' : ""}</span>
+        <li class="${r.p.id === S.uid ? "meg" : ""}"><span style="min-width:0"><span class="navn" style="display:block">${esc(r.p.navn)}${eksternMerke(r.p)}</span>
           <span class="under">${tid(r.min)} · ${r.dager} ${r.dager === 1 ? "dag" : "dager"} med poeng</span></span><span class="verdi tall">${r.poeng}<small>poeng</small></span></li>`).join("")}</ol>
       ${kanBytte ? `<button type="button" class="lenkeknapp" id="forlat" style="margin-top:8px">Forlat laget</button>` : ""}</section>`;
   } else {
@@ -630,8 +717,8 @@ function visLag() {
       <form id="nyttlag-ekstra" class="nyttlag-skjema" hidden novalidate>
         <div class="rad-knapper"><input type="text" id="lagnavn-ekstra" placeholder="Navn på laget" aria-label="Navn på det nye laget" style="flex:2 1 180px">
         <button type="submit" class="knapp sek">Opprett lag</button></div>
-        ${S.meg?.er_admin ? `<label class="valgrad"><input type="checkbox" id="lagbli-ekstra" ${mittId ? "" : "checked"}> Bli med på laget selv</label>
-        <span class="dempet liten">Som admin kan du opprette tomme lag som andre kan bli med i.</span>`
+        ${kanModerere() ? `<label class="valgrad"><input type="checkbox" id="lagbli-ekstra" ${mittId ? "" : "checked"}> Bli med på laget selv</label>
+        <span class="dempet liten">Som ${rollenavn()} kan du opprette tomme lag som andre kan bli med i.</span>`
         : `<span class="dempet liten">Du flyttes over til det nye laget${mitt ? ` og forlater ${esc(mitt.navn)}` : ""}.</span>`}
       </form></div>` : ""}
     <p class="dempet liten" style="margin:12px 0 0">Lagpoeng = sum av poengene delt på antall deltakere, men aldri på færre enn ${S.regler.lag?.min_deler ?? 3}. ${kanBytte ? `Lagbytte er mulig til ${esc(langDato(leggTil(byttefrist, -1)))}.` : "Fristen for lagbytte er ute."}</p></section>`;
@@ -657,7 +744,7 @@ function visLag() {
   });
   $("#nyttlag-ekstra")?.addEventListener("submit", e => {
     e.preventDefault();
-    const bliMed = S.meg?.er_admin ? $("#lagbli-ekstra").checked : true;
+    const bliMed = kanModerere() ? $("#lagbli-ekstra").checked : true;
     opprettLag($("#lagnavn-ekstra").value.trim(), bliMed);
   });
   document.querySelectorAll("[data-bli]").forEach(b => b.addEventListener("click", async () => {
@@ -696,41 +783,81 @@ const KAT_INFO = {
   fots: "Gåtur, løp og fjelltur.", sykkel: "Sykkel og el-sykkel.", ski: "Alle skityper.",
   variasjon: "Antall aktivitetstyper med minst 2 timer.", rekke: "Flest dager på rad med minst 30 minutter.", rv: "Antall registrerte aktive reiseveier.",
 };
-function visLister() {
-  const kat = KATEGORIER.find(k => k.id === listeValg.kategori);
-  if (!S.aksjon && listeValg.periode === "aksjon") listeValg.periode = "aar";
-  const fra = listeValg.periode === "aksjon" ? S.aksjon.startdato : listeValg.periode === "maned" ? IDAG.slice(0, 8) + "01" : AARSTART;
-  const til = listeValg.periode === "aksjon" ? (S.aksjon.sluttdato < IDAG ? S.aksjon.sluttdato : IDAG) : IDAG;
-  let rader = toppliste(fra, til).filter(r => !r.p.skjult || r.p.id === S.uid);
-  if (listeValg.kjonn !== "alle") rader = rader.filter(r => r.p.kjonn === listeValg.kjonn);
+function visLister() { tegnLister({ valg: listeValg, info: KAT_INFO, tegn: visLister }); }
+
+// Felles for Lister og Internt. «med» velger hvem som er med i listen.
+function tegnLister({ valg, info, tegn, med = () => true, topp = "", bunn = "" }) {
+  const kat = KATEGORIER.find(k => k.id === valg.kategori);
+  if (!S.aksjon && valg.periode === "aksjon") valg.periode = "aar";
+  const fra = valg.periode === "aksjon" ? S.aksjon.startdato : valg.periode === "maned" ? IDAG.slice(0, 8) + "01" : AARSTART;
+  const til = valg.periode === "aksjon" ? (S.aksjon.sluttdato < IDAG ? S.aksjon.sluttdato : IDAG) : IDAG;
+  let rader = toppliste(fra, til).filter(r => med(r.p) && (!r.p.skjult || r.p.id === S.uid));
+  if (valg.kjonn !== "alle") rader = rader.filter(r => r.p.kjonn === valg.kjonn);
   rader = rader.filter(r => kat.verdi(r) > 0 || r.p.id === S.uid);
   rader.sort((a, b) => kat.verdi(b) - kat.verdi(a) || b.min - a.min);
   let plass = 0, forrige = null;
   rader.forEach((r, i) => { const v = kat.verdi(r); if (v !== forrige) plass = i + 1; r.plass = plass; forrige = v; });
   const lagnavn = pid => S.lag.find(l => l.id === S.lagAv.get(pid))?.navn || (S.personer.find(p => p.id === pid)?.firma ?? "");
 
-  $("#innhold").innerHTML = `
+  $("#innhold").innerHTML = `${topp}
     <div class="filtre">
       <div class="chips" role="group" aria-label="Liste">${KATEGORIER.map(k => `<button type="button" class="chip" data-kat="${k.id}" aria-pressed="${k.id === kat.id}">${k.navn}</button>`).join("")}</div>
       <div class="segment" role="group" aria-label="Periode">
-        ${[["aksjon", "Aksjonen"], ["maned", "Denne måneden"], ["aar", "I år"]].filter(([id]) => id !== "aksjon" || S.aksjon).map(([id, n]) => `<button type="button" data-periode="${id}" aria-pressed="${listeValg.periode === id}">${n}</button>`).join("")}
+        ${[["aksjon", "Aksjonen"], ["maned", "Denne måneden"], ["aar", "I år"]].filter(([id]) => id !== "aksjon" || S.aksjon).map(([id, n]) => `<button type="button" data-periode="${id}" aria-pressed="${valg.periode === id}">${n}</button>`).join("")}
       </div>
       <div class="segment" role="group" aria-label="Kjønn">
-        ${[["alle", "Alle"], ["kvinne", "Kvinner"], ["mann", "Menn"]].map(([id, n]) => `<button type="button" data-kjonn="${id}" aria-pressed="${listeValg.kjonn === id}">${n}</button>`).join("")}
+        ${[["alle", "Alle"], ["kvinne", "Kvinner"], ["mann", "Menn"]].map(([id, n]) => `<button type="button" data-kjonn="${id}" aria-pressed="${valg.kjonn === id}">${n}</button>`).join("")}
       </div>
     </div>
     <section class="kort"><div class="kort-tittel"><h2>${kat.navn}</h2></div>
-      <p class="dempet liten" style="margin:-4px 0 8px">${KAT_INFO[kat.id]}</p>
+      <p class="dempet liten" style="margin:-4px 0 8px">${info[kat.id]}</p>
       ${rader.length ? `<ol class="rangering">${rader.map(r => `
         <li class="${r.p.id === S.uid ? "meg" : ""}"><span class="plass p${r.plass} tall">${r.plass}</span>
-          <span class="navn">${esc(r.p.navn)}${r.p.type === "ekstern" ? '<span class="ekstern">Ekstern</span>' : ""}${r.p.skjult ? ' <span class="under">(skjult for andre)</span>' : ""}<span class="under" style="display:block">${esc(lagnavn(r.p.id))}</span></span>
+          <span class="navn">${esc(r.p.navn)}${eksternMerke(r.p)}${r.p.skjult ? ' <span class="under">(skjult for andre)</span>' : ""}<span class="under" style="display:block">${esc(lagnavn(r.p.id))}</span></span>
           <span class="verdi tall">${kat.vis(r)}${kat.enhet ? `<small>${kat.enhet}</small>` : ""}</span></li>`).join("")}</ol>`
-        : `<p class="dempet">Ingen i listen ennå.${listeValg.kjonn !== "alle" ? " Kjønn er valgfritt, så bare de som har fylt det ut vises." : ""}</p>`}
-    </section>`;
-  document.querySelectorAll("[data-kat]").forEach(b => b.addEventListener("click", () => { listeValg.kategori = b.dataset.kat; visLister(); }));
-  document.querySelectorAll("[data-periode]").forEach(b => b.addEventListener("click", () => { listeValg.periode = b.dataset.periode; visLister(); }));
-  document.querySelectorAll("[data-kjonn]").forEach(b => b.addEventListener("click", () => { listeValg.kjonn = b.dataset.kjonn; visLister(); }));
+        : `<p class="dempet">Ingen i listen ennå.${valg.kjonn !== "alle" ? " Kjønn er valgfritt, så bare de som har fylt det ut vises." : ""}</p>`}
+    </section>${bunn}`;
+  document.querySelectorAll("[data-kat]").forEach(b => b.addEventListener("click", () => { valg.kategori = b.dataset.kat; tegn(); }));
+  document.querySelectorAll("[data-periode]").forEach(b => b.addEventListener("click", () => { valg.periode = b.dataset.periode; tegn(); }));
+  document.querySelectorAll("[data-kjonn]").forEach(b => b.addEventListener("click", () => { valg.kjonn = b.dataset.kjonn; tegn(); }));
   $(`[data-kat="${kat.id}"]`).scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+// ---------------------------------------------------------------------
+// Internt: egen oversikt for dem admin har merket som interne.
+// Bygger på samme økter og poeng som de felles listene.
+// ---------------------------------------------------------------------
+const INTERNT_INFO = {
+  ...KAT_INFO,
+  poeng: "Flest aksjonspoeng blant de interne. Ved likt avgjør mest tid.",
+  min: "Samlet aktiv tid blant de interne.",
+};
+// Lagene med bare de interne medlemmene: samme regnemåte som Lagkonkurransen.
+function interneLag() {
+  const minDeler = S.regler.lag?.min_deler ?? 3;
+  return lagresultat().map(l => {
+    const m = l.medlemmer.filter(r => erIntern(r.p));
+    const sum = m.reduce((n, r) => n + r.poeng, 0), min = m.reduce((n, r) => n + r.min, 0);
+    return { ...l, medlemmer: m, sum, min, snitt: sum / Math.max(m.length, minDeler) };
+  }).filter(l => l.medlemmer.length).sort((a, b) => b.snitt - a.snitt || b.min - a.min);
+}
+function visInternt() {
+  const interne = S.personer.filter(erIntern), ider = new Set(interne.map(p => p.id));
+  const uke = gyldige(S.okter).filter(o => ider.has(o.pid) && o.dato >= MANDAG && o.dato <= IDAG && o.min >= 10);
+  const lag = S.aksjon ? interneLag() : [];
+  const maks = Math.max(...lag.map(l => l.snitt), 1);
+  const topp = `<section class="nokkeltall" aria-label="De interne denne uka">
+      <div><b class="tall">${interne.length}</b><span>interne</span></div>
+      <div><b class="tall">${new Set(uke.map(o => o.pid)).size}</b><span>aktive denne uka</span></div>
+      <div><b class="tall">${timer(uke.reduce((n, o) => n + o.min, 0))}</b><span>til sammen denne uka</span></div></section>`;
+  const bunn = S.aksjon ? `<section class="kort interne-lag"><div class="kort-tittel"><h2>Lagene internt</h2><span class="dempet liten">${esc(S.aksjon.navn)}</span></div>
+      <p class="dempet liten" style="margin:-4px 0 8px">Bare poengene til de interne på laget teller her. Delt på antall interne, men aldri på færre enn ${S.regler.lag?.min_deler ?? 3}.</p>
+      ${lag.length ? `<ol class="rangering">${lag.map((l, i) => `<li class="${l.id === S.lagAv.get(S.uid) ? "meg" : ""}"><span class="plass p${i + 1} tall">${i + 1}</span>
+        <span style="min-width:0"><span class="navn" style="display:block">${esc(l.navn)}</span><span class="under">${l.medlemmer.length} ${l.medlemmer.length === 1 ? "intern" : "interne"} · ${l.sum} poeng totalt</span>
+          <span class="lagstolpe" style="display:block"><i style="width:${l.snitt / maks * 100}%"></i></span></span>
+        <span class="verdi tall">${l.snitt.toLocaleString("nb-NO", { maximumFractionDigits: 1 })}<small>snitt</small></span></li>`).join("")}</ol>`
+        : `<p class="dempet">Ingen interne er på et lag ennå.</p>`}</section>` : "";
+  tegnLister({ valg: interntValg, info: INTERNT_INFO, tegn: visInternt, med: erIntern, topp, bunn });
 }
 
 // ---------------------------------------------------------------------
@@ -740,6 +867,41 @@ function visLister() {
 // Info: hvordan appen virker (tallene hentes fra reglene, så teksten
 // alltid stemmer med poengberegningen)
 // ---------------------------------------------------------------------
+// Personvern: fyll inn navn, e-post eller telefon til den som svarer på
+// spørsmål. Er feltet tomt, viser siden til admin.
+const PERSONVERN = { ansvarlig: "Takstgruppen", kontakt: "" };
+
+// Teksten skal stemme med det appen faktisk gjør. Oppdater den når det endres
+// hva som lagres, hvem som ser det, eller hvor databasen ligger.
+function personvernHtml() {
+  const kontakt = PERSONVERN.kontakt ? esc(PERSONVERN.kontakt) : "admin for appen";
+  return `<section class="kort" id="personvern">
+      <h2>Personvern</h2>
+      <p class="dempet liten">${esc(PERSONVERN.ansvarlig)} er ansvarlig for opplysningene i appen. De brukes til å regne poeng, vise lag og lister, kåre vinnere og trekke premier.</p>
+      <h3>Dette lagres om deg</h3>
+      <ul class="punkter">
+        <li><b>Profil:</b> navn, e-post, firma, om du er ansatt eller ekstern, og kjønn hvis du oppgir det.</li>
+        <li><b>Økter:</b> aktivitet, dato, starttid, varighet, distanse, beskrivelse, og om økten var reisevei eller sammen med noen.</li>
+        <li><b>Deltakelse:</b> påmelding, lag, tommel opp og kommentarer.</li>
+        <li><b>Strava, hvis du kobler til:</b> Strava-id-en din og en nøkkel som lar appen hente nye økter. Kart, GPS-spor og puls lagres ikke. Gir du appen tilgang til private aktiviteter, blir også de hentet og vist her.</li>
+      </ul>
+      <h3>Hvem ser hva</h3>
+      <ul class="punkter">
+        <li><b>Alle innloggede</b>, også eksterne partnere, ser navn, firma eller lag, økter, poeng, tommel opp og kommentarer. Har du oppgitt kjønn, vises du i listen for kvinner eller menn.</li>
+        <li><b>Skjuler du deg</b> under Profil, vises du ikke i listene eller i aktiviteten på Hjem. Laget ditt ser deg fortsatt.</li>
+        <li><b>E-posten din</b> vises ikke til andre i appen. Teknisk kan innloggede likevel hente ut e-post, profil og økter, også for dem som har skjult seg.</li>
+        <li><b>Admin og moderatorer</b> kan registrere, rette og slette økter for alle. Admin ser også en logg over økter som er endret eller slettet.</li>
+        <li><b>Passordet og Strava-nøkkelen</b> er ikke synlige for andre deltakere.</li>
+      </ul>
+      <h3>Hvor opplysningene ligger</h3>
+      <p class="dempet liten">Databasen og innloggingen ligger hos Supabase, på servere i Irland. Nettsiden hentes fra GitHub, og skrifter og programkode fra Google og jsDelivr. De kan da se IP-adressen din. Appen har ingen reklame eller sporing, og nettleseren husker bare innloggingen og noen enkle valg.</p>
+      <h3>Hvor lenge de lagres</h3>
+      <p class="dempet liten">Opplysningene blir liggende til du eller admin sletter dem. Kobler du fra Strava, slettes nøkkelen, men øktene som er hentet blir liggende. Loggen over endrede og slettede økter tømmes ikke automatisk.</p>
+      <h3>Dine rettigheter</h3>
+      <p class="dempet liten">Du kan be om innsyn, få en kopi, få feil rettet, protestere mot bruken og få kontoen og opplysningene dine slettet. Ta kontakt med <b>${kontakt}</b>. Du kan også klage til <a href="https://www.datatilsynet.no" target="_blank" rel="noopener">Datatilsynet</a>.</p>
+    </section>`;
+}
+
 function visInfo() {
   const R = S.regler;
   const lag = R.lag || {}, trapp = R.tidstrapp, b = R.bonus || {};
@@ -797,7 +959,7 @@ function visInfo() {
     <section class="kort">
       <h2>Lag</h2>
       <p class="dempet liten">Et lag har ${lag.min ?? 3} til ${lag.maks ?? 6} deltakere. Bli med i et lag under <b>Lag</b>, eller lag ditt eget og få kollegaer til å bli med. Du kan bytte lag de første ${R.lagbytte_dager ?? 7} dagene av aksjonen.</p>
-      <p class="dempet liten">Etter fristen kan admin flytte deg til et annet lag hvis det trengs.</p>
+      <p class="dempet liten">Etter fristen kan admin eller en moderator flytte deg til et annet lag hvis det trengs.</p>
       <p class="dempet liten">Lagpoengene er summen av poengene til alle på laget, delt på antall deltakere, men aldri på færre enn ${lag.min_deler ?? 3}. Slik kan små og store lag konkurrere på like vilkår.</p>
     </section>
 
@@ -825,11 +987,17 @@ function visInfo() {
     <section class="kort">
       <h2>Appen på mobilen</h2>
       <p class="dempet liten">Legg appen på hjemskjermen, så åpner den som en vanlig app med Takstgruppen Aktiv-ikonet. På iPhone: åpne siden i Safari, trykk <b>Del</b> og velg <b>Legg til på Hjem-skjerm</b>. På Android: åpne siden i Chrome, trykk på menyen og velg <b>Legg til på startskjermen</b>.</p>
-    </section>${S.meg?.er_admin ? `
+    </section>
+
+    ${personvernHtml()}${kanModerere() ? `
 
     <section class="kort">
-      <h2>For admin</h2>
-      <p class="dempet liten">Under <b>Profil</b> kan du opprette, endre og slette aksjoner, og flytte deltakere inn i, ut av og mellom lag. Fristen for lagbytte gjelder ikke for admin. Admin kan også slette kommentarer i aktiviteten på Hjem.</p>
+      <h2>For ${rollenavn()}</h2>
+      ${S.meg?.er_admin ? `<p class="dempet liten">Under <b>Profil</b> kan du opprette, endre og slette aksjoner, flytte deltakere inn i, ut av og mellom lag, og merke alle som intern eller ekstern. Bare de interne ser fanen «Internt».</p>
+      <p class="dempet liten">Under <b>Profil</b> kan du også velge moderatorer. De kan registrere, rette og slette økter for alle, flytte folk mellom lag, vurdere flaggede økter og slette kommentarer. De kan ikke endre aksjoner, gi tilgang til appen eller velge andre moderatorer.</p>`
+      : `<p class="dempet liten">Under <b>Profil</b> kan du flytte deltakere inn i, ut av og mellom lag, og vurdere flaggede økter. Aksjoner, tilgang til appen og andre innstillinger er det admin som styrer.</p>`}
+      <p class="dempet liten">Under <b>Registrer</b> kan du legge inn økter for alle deltakere, også etter at fristen på ${R.frist_dager} dager er ute. Velg deltakeren øverst og «Annen dato» for eldre økter. Øktene til deltakeren vises under skjemaet, og der kan du rette eller slette dem.</p>
+      <p class="dempet liten">Fristen for lagbytte gjelder ikke for deg som ${rollenavn()}. Du kan også slette kommentarer i aktiviteten på Hjem.</p>
     </section>` : ""}`;
 }
 
@@ -840,7 +1008,7 @@ async function visProfil() {
   $("#innhold").innerHTML = `
     <section class="kort"><div class="profilhode"><div class="avatar">${esc(initialer(meg.navn))}</div>
       <div style="min-width:0"><h2>${esc(meg.navn)}</h2>
-        <div class="dempet liten">Deltakernr. <span class="tall">${meg.deltakernummer}</span> · ${meg.type === "ekstern" ? "Ekstern" : "Ansatt"}${lagnavn ? " · Lag " + esc(lagnavn) : ""}${meg.er_admin ? " · Admin" : ""}</div>
+        <div class="dempet liten">Deltakernr. <span class="tall">${meg.deltakernummer}</span>${{ intern: " · Intern", ekstern: " · Ekstern" }[person(S.uid)?.tilknytning] || ""}${lagnavn ? " · Lag " + esc(lagnavn) : ""}${meg.er_admin ? " · Admin" : erModerator() ? " · Moderator" : ""}</div>
         <div class="dempet liten">${esc(meg.epost)}</div></div></div></section>
     <section class="kort"><div class="kort-tittel"><h2>Ukas merker</h2><span class="dempet liten">Til heder og ære</span></div>
       <div class="merker">${merker.map(m => `<div class="merke"><span class="medalje ${m.niva || ""}">${m.niva === "gull" ? "Gull" : m.niva === "solv" ? "Sølv" : `<span class="tall">${m.ant}/${m.solv}</span>`}</span>
@@ -879,6 +1047,10 @@ async function visProfil() {
       $("#adminplass").innerHTML = `<section class="kort"><div class="kort-tittel"><h2>Admin</h2></div>
         <p class="feilmelding">Admin-verktøyene kunne ikke vises: ${esc(norskFeil(e))}</p></section>`;
     }
+  } else if (erModerator()) {
+    $("#adminplass").innerHTML = adminLagHtml() + flaggedeHtml();
+    kobleAdminLag();
+    kobleFlaggede();
   }
 }
 
@@ -952,7 +1124,6 @@ async function visAdmin() {
     if (feil) tilgangsfeil = norskFeil(feil);
   } catch (e) { tilgangsfeil = norskFeil(e); }
   if (!$("#adminplass")) return;  // siden er byttet mens vi ventet
-  const flaggede = S.okter.filter(o => o.flagget);
   $("#adminplass").innerHTML = `
     <section class="kort"><div class="kort-tittel"><h2>Admin: tilgang</h2></div>
       ${tilgangsfeil ? `<p class="feilmelding">Tilgangslisten kunne ikke hentes: ${esc(tilgangsfeil)}</p>` : ""}
@@ -974,13 +1145,13 @@ async function visAdmin() {
         <div class="felt"><label for="k-slutt">Slutt</label><input id="k-slutt" type="date" value="${leggTil(IDAG, 41)}"></div></div>
         <div class="knapper"><button type="submit" class="knapp sek" id="k-lagre">Opprett aksjon</button>
         <button type="button" class="knapp sek" id="k-avbryt" hidden>Avbryt</button></div></form></section>
+    ${adminTilknytningHtml()}
+    ${adminModeratorHtml()}
     ${adminLagHtml()}
     <section class="kort"><div class="kort-tittel"><h2>Admin: Strava</h2></div>
       <p class="dempet liten" style="margin:0 0 10px" id="webhook-tekst">Sjekker automatisk henting …</p>
       <button type="button" class="knapp sek" id="webhook-knapp" hidden></button></section>
-    ${flaggede.length ? `<section class="kort"><div class="kort-tittel"><h2>Admin: flaggede økter</h2></div>
-      <ul class="adminliste">${flaggede.map(o => `<li><span>${esc(person(o.pid)?.navn)} · ${esc(S.TYPE[o.type]?.navn)} · ${tid(o.min)}${o.km ? " · " + kmTekst(o.km) : ""}<span class="dempet"> · ${esc(pentDato(o.dato))}</span></span>
-        <span class="rad-knapper" style="flex:none"><button type="button" class="lenkeknapp" data-godkjenn="${o.id}">Godkjenn</button><button type="button" class="lenkeknapp" style="color:var(--feil)" data-avvis="${o.id}">Slett</button></span></li>`).join("")}</ul></section>` : ""}`;
+    ${flaggedeHtml()}`;
 
   $("#nyepost").addEventListener("submit", async e => {
     e.preventDefault();
@@ -995,6 +1166,8 @@ async function visAdmin() {
     if (error) return visToast(norskFeil(error));
     visToast("Tilgangen er fjernet"); visProfil();
   }));
+  kobleAdminTilknytning();
+  kobleAdminModerator();
   kobleAdminLag();
   kobleAdminAksjoner();
   const visWebhook = r => {
@@ -1010,13 +1183,7 @@ async function visAdmin() {
     };
   };
   strava("webhook_status").then(visWebhook).catch(err => { if ($("#webhook-tekst")) $("#webhook-tekst").textContent = err.message; });
-  const vurder = async (id, ok) => {
-    const { error } = await sb.rpc("vurder_flagg", { p_aktivitet_id: id, p_godkjent: ok });
-    if (error) return visToast(norskFeil(error));
-    visToast(ok ? "Økten er godkjent" : "Økten er slettet"); oppdater("profil");
-  };
-  document.querySelectorAll("[data-godkjenn]").forEach(b => b.addEventListener("click", () => vurder(Number(b.dataset.godkjenn), true)));
-  document.querySelectorAll("[data-avvis]").forEach(b => b.addEventListener("click", () => vurder(Number(b.dataset.avvis), false)));
+  kobleFlaggede();
 }
 
 // Admin: opprett, endre og slett aksjoner. Databasen (RLS) lar bare admin
@@ -1082,8 +1249,90 @@ function kobleAdminAksjoner() {
   }));
 }
 
-// Admin: flytt deltakere inn i, ut av og mellom lag i aksjonen.
-// Databasen (RLS) lar bare admin endre andres lagmedlemskap.
+// Admin: merk alle brukere som intern eller ekstern. Databasefunksjonen
+// sett_tilknytning slipper bare admin til. De uten valg vises først.
+const uvalgtTekst = () => { const n = S.personer.filter(p => !p.tilknytning).length; return n ? `${n} uten valg` : "Alle er valgt"; };
+function adminTilknytningHtml() {
+  const hode = tekst => `<section class="kort" id="tilknytning"><div class="kort-tittel"><h2>Admin: intern og ekstern</h2><span class="dempet liten" id="t-uvalgt">${tekst}</span></div>`;
+  if (!S.tilknytningOk) return `${hode("")}<p class="feilmelding">Databasen mangler dette valget ennå. Kjør filen 20261228134000_tilknytning.sql i Supabase.</p></section>`;
+  const personer = S.personer.slice().sort((a, b) => !!a.tilknytning - !!b.tilknytning || a.navn.localeCompare(b.navn, "nb"));
+  return `${hode(uvalgtTekst())}
+      <p class="dempet liten" style="margin:0 0 10px">De som er interne, får fanen «Internt» med egen oversikt. Eksterne og de uten valg ser den ikke.</p>
+      <ul class="adminliste tilknytningsliste">${personer.map(p => `<li><span>${esc(p.navn)}<small class="dempet">${esc(p.epost)}</small></span>
+        <span class="segment" role="group" aria-label="${esc(p.navn)}">${[["intern", "Intern"], ["ekstern", "Ekstern"]].map(([v, n]) =>
+          `<button type="button" data-tilknytning="${v}" data-pid="${esc(p.id)}" aria-pressed="${p.tilknytning === v}">${n}</button>`).join("")}</span></li>`).join("")}</ul></section>`;
+}
+function kobleAdminTilknytning() {
+  document.querySelectorAll("[data-tilknytning]").forEach(b => b.addEventListener("click", async () => {
+    const verdi = b.dataset.tilknytning, p = person(b.dataset.pid);
+    if (!p || p.tilknytning === verdi) return;
+    const knapper = b.parentElement.querySelectorAll("button");
+    knapper.forEach(k => { k.disabled = true; });
+    const { error } = await sb.rpc("sett_tilknytning", { p_deltaker_id: p.id, p_tilknytning: verdi });
+    knapper.forEach(k => { k.disabled = false; });
+    if (error) return visToast(norskFeil(error));
+    // Oppdater på stedet, så listen ikke hopper mens admin går nedover den.
+    const naa = person(p.id) || p;
+    naa.tilknytning = verdi;
+    knapper.forEach(k => k.setAttribute("aria-pressed", String(k === b)));
+    if ($("#t-uvalgt")) $("#t-uvalgt").textContent = uvalgtTekst();
+    visInterntFane();
+    visToast(`${naa.navn} er ${verdi}`);
+  }));
+}
+
+// Flaggede økter og flytting mellom lag (adminLagHtml) er felles for admin og
+// moderator. Databasen avgjør hvem som slipper til.
+function flaggedeHtml() {
+  const flaggede = S.okter.filter(o => o.flagget);
+  return flaggede.length ? `<section class="kort"><div class="kort-tittel"><h2>${Rollenavn()}: flaggede økter</h2></div>
+      <ul class="adminliste">${flaggede.map(o => `<li><span>${esc(person(o.pid)?.navn)} · ${esc(S.TYPE[o.type]?.navn)} · ${tid(o.min)}${o.km ? " · " + kmTekst(o.km) : ""}<span class="dempet"> · ${esc(pentDato(o.dato))}</span></span>
+        <span class="rad-knapper" style="flex:none"><button type="button" class="lenkeknapp" data-godkjenn="${o.id}">Godkjenn</button><button type="button" class="lenkeknapp" style="color:var(--feil)" data-avvis="${o.id}">Slett</button></span></li>`).join("")}</ul></section>` : "";
+}
+function kobleFlaggede() {
+  const vurder = async (id, ok) => {
+    const { error } = await sb.rpc("vurder_flagg", { p_aktivitet_id: id, p_godkjent: ok });
+    if (error) return visToast(norskFeil(error));
+    visToast(ok ? "Økten er godkjent" : "Økten er slettet"); oppdater("profil");
+  };
+  document.querySelectorAll("[data-godkjenn]").forEach(b => b.addEventListener("click", () => vurder(Number(b.dataset.godkjenn), true)));
+  document.querySelectorAll("[data-avvis]").forEach(b => b.addEventListener("click", () => vurder(Number(b.dataset.avvis), false)));
+}
+
+// Admin: velg moderatorer. Databasefunksjonen sett_moderator slipper bare admin til.
+function adminModeratorHtml() {
+  const hode = `<section class="kort" id="moderatorer"><div class="kort-tittel"><h2>Admin: moderatorer</h2></div>`;
+  if (!S.moderatorOk) return `${hode}<p class="feilmelding">Databasen mangler dette valget ennå. Kjør filen 20261228143000_moderator.sql i Supabase.</p></section>`;
+  const alfabetisk = S.personer.slice().sort((a, b) => a.navn.localeCompare(b.navn, "nb"));
+  const moderatorer = alfabetisk.filter(p => p.moderator);
+  return `${hode}
+      <p class="dempet liten" style="margin:0 0 10px">En moderator kan registrere, rette og slette økter for alle, flytte folk mellom lag, vurdere flaggede økter og slette kommentarer. Resten er bare for admin.</p>
+      <form id="nymoderator" novalidate style="gap:10px">
+        <div class="felt"><label for="m-person">Ny moderator</label>
+          <select id="m-person"><option value="">Velg deltaker</option>${alfabetisk.filter(p => !p.moderator && !p.admin).map(p => `<option value="${esc(p.id)}">${esc(p.navn)} (${esc(p.epost)})</option>`).join("")}</select></div>
+        <button type="submit" class="knapp sek">Gjør til moderator</button></form>
+      <ul class="adminliste" style="margin-top:12px">${moderatorer.map(p => `<li><span>${esc(p.navn)}<span class="dempet"> · ${esc(p.epost)}</span></span>
+        <button type="button" class="lenkeknapp" data-fjern-moderator="${esc(p.id)}" aria-label="Fjern ${esc(p.navn)} som moderator">Fjern</button></li>`).join("") || `<li class="dempet">Ingen moderatorer ennå.</li>`}</ul></section>`;
+}
+function kobleAdminModerator() {
+  const sett = async (pid, ja) => {
+    const navn = person(pid)?.navn || "Deltakeren";
+    const { error } = await sb.rpc("sett_moderator", { p_deltaker_id: pid, p_moderator: ja });
+    if (error) return visToast(norskFeil(error));
+    await oppdater("profil");
+    visToast(ja ? `${navn} er nå moderator` : `${navn} er ikke lenger moderator`);
+  };
+  $("#nymoderator")?.addEventListener("submit", e => {
+    e.preventDefault();
+    const pid = $("#m-person").value;
+    if (!pid) return visToast("Velg en deltaker.");
+    sett(pid, true);
+  });
+  document.querySelectorAll("[data-fjern-moderator]").forEach(b => b.addEventListener("click", () => sett(b.dataset.fjernModerator, false)));
+}
+
+// Admin og moderator: flytt deltakere inn i, ut av og mellom lag i aksjonen.
+// Databasen (RLS) lar bare dem endre andres lagmedlemskap.
 function adminLagHtml() {
   if (!S.aksjon) return "";
   const maksStr = S.regler.lag?.maks ?? 6;
@@ -1092,8 +1341,8 @@ function adminLagHtml() {
   const utenLag = S.personer.filter(p => !S.lagAv.has(p.id)).sort((a, b) => a.navn.localeCompare(b.navn, "nb"));
   const personer = S.personer.slice().sort((a, b) => a.navn.localeCompare(b.navn, "nb"));
   const navneliste = liste => liste.map(p => esc(p.navn)).join(", ");
-  return `<section class="kort"><div class="kort-tittel"><h2>Admin: lag</h2><span class="dempet liten">${esc(S.aksjon.navn)}</span></div>
-      <p class="dempet liten" style="margin:0 0 10px">Flytt en deltaker inn i, ut av eller mellom lag. Fristen for lagbytte gjelder ikke for admin, men et lag kan ha maks ${maksStr} deltakere.</p>
+  return `<section class="kort"><div class="kort-tittel"><h2>${Rollenavn()}: lag</h2><span class="dempet liten">${esc(S.aksjon.navn)}</span></div>
+      <p class="dempet liten" style="margin:0 0 10px">Flytt en deltaker inn i, ut av eller mellom lag. Fristen for lagbytte gjelder ikke for deg som ${rollenavn()}, men et lag kan ha maks ${maksStr} deltakere.</p>
       <form id="flyttlag" novalidate style="gap:10px">
         <div class="rad2"><div class="felt"><label for="l-person">Deltaker</label>
           <select id="l-person"><option value="">Velg deltaker</option>${personer.map(p => `<option value="${esc(p.id)}">${esc(p.navn)} (${esc(lagnavn(S.lagAv.get(p.id)) || "uten lag")})</option>`).join("")}</select></div>

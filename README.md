@@ -48,7 +48,7 @@ Se [docs/STAGING.md](docs/STAGING.md).
 Bare aktivitetene lagres som rådata. Poeng, lagpoeng og lister regnes ut i databasen, så en regelendring på en aksjon (`aksjoner.regler`) slår gjennom med en gang.
 
 - `deltakere` opprettes automatisk ved første innlogging, hvis e-posten står i `tillatte_domener` eller `tillatte_eposter`.
-- `aktiviteter` er alle økter, fra Strava eller manuelt. Egne økter kan registreres og endres i 3 dager, admin kan alltid.
+- `aktiviteter` er alle økter, fra Strava eller manuelt. Egne økter kan registreres og endres i 3 dager, admin og moderatorer kan alltid.
 - `aksjoner`, `aksjonsdeltakere`, `lag`, `lagmedlemmer` styrer aksjonene. Maks 6 per lag, lagbytte første uka.
 - `merker`, `tildelte_merker` er merker til heder og ære.
 - `strava_tokens` kan bare leses av serveren. Importen går gjennom `strava_lagre_okt`, som oversetter typen og følger samme frist som manuell registrering.
@@ -60,7 +60,8 @@ Visninger og funksjoner:
 - `aksjonsresultat`: Takstgruppen Sprekeste, rangert på poeng og deretter tid.
 - `lagresultat`: snittpoeng per lag, delt på minst 3.
 - `toppliste(fra, til)`: helårslister for valgfri periode (år, måned, aksjon).
-- `vurder_flagg(id, godkjent)`: admin godkjenner eller sletter en flagget økt.
+- `sett_moderator(id, ja/nei)`: admin velger moderatorer (`deltakere.er_moderator`). De kan rette økter og lag for alle, men ikke endre innstillinger. Sjekkes med `app.kan_moderere()`.
+- `vurder_flagg(id, godkjent)`: admin eller moderator godkjenner eller sletter en flagget økt.
 - `slett_min_konto()`: deltakeren sletter seg selv og alle data.
 
 Regelgrunnlaget står i dokumentet «Poeng- og regelmodell – Takstgruppen Aktiv».

@@ -5,6 +5,7 @@
 export const TESTBRUKERE = [
   { epost: "test.ansatt@test.takstgruppen.as", navn: "Test Ansatt" },
   { epost: "test.admin@test.takstgruppen.as", navn: "Test Admin" },
+  { epost: "test.moderator@test.takstgruppen.as", navn: "Test Moderator" },
   { epost: "test.partner@test.takstgruppen.as", navn: "Test Partner" },
   { epost: "kari.kollega@test.takstgruppen.as", navn: "Kari Kollega" },
   { epost: "per.kollega@test.takstgruppen.as", navn: "Per Kollega" },

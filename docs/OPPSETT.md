@@ -52,6 +52,8 @@ Da kan Claude legge inn filene og jobbe videre via pull requests som du godkjenn
 4. Ny query: lim inn hele `supabase/seed.sql` og trykk **Run**.
 5. Ny query: lim inn hele `supabase/migrations/20261202000001_tilganger.sql` og trykk **Run**. Den gir innloggede brukere lov til å bruke tabellene.
 6. Ny query: lim inn hele `supabase/migrations/20261209000001_heiarop.sql` og trykk **Run**. Den lager heiarop og kommentarer til aktivitetsfeeden på Hjem. (Kjøres også i en database som allerede er i bruk, etter at endringen er tatt inn i main.)
+   Kjør så `supabase/migrations/20261228134000_tilknytning.sql` på samme måte. Den lar admin merke alle som intern eller ekstern. (Kan kjøres i en database som er i bruk, også før endringen er tatt inn i main.)
+   Kjør til slutt `supabase/migrations/20261228143000_moderator.sql` på samme måte. Den lar admin velge moderatorer. (Kan også kjøres før endringen er tatt inn i main.)
 7. Kontroll: **Table Editor** skal vise 15 tabeller, og `aktivitetstyper` skal ha 15 rader.
 
 ### B3. Innlogging (e-post og passord)
@@ -83,6 +85,7 @@ Da kan Claude legge inn filene og jobbe videre via pull requests som du godkjenn
    - **Gi tilgang:** legg inn e-posten til eksterne partnere, eller private adresser til testere.
    - **Opprett aksjon:** lag en «Testaksjon» som starter i dag, så får du poeng med en gang.
    - **Flaggede økter:** godkjenn eller slett økter over 6 timer eller med urimelig fart.
+   - **Moderatorer:** velg hvem som skal hjelpe til med økter og lag. De kan ikke endre aksjoner, tilgang eller andre innstillinger.
 5. Meld deg på aksjonen på **Hjem**, lag et lag under **Lag**, og registrer en økt.
 
 **Glemt passord:** Admin setter nytt passord i Supabase under **Authentication** → **Users** → trykk på brukeren → **Reset password** / **Update user**.
