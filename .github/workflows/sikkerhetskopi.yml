@@ -1,0 +1,105 @@
+name: Daglig sikkerhetskopi
+
+# Tar en kopi av den ekte databasen hver natt, låser den med passord, prøver
+# å gjenopprette den i en tom database, og legger den i Google Drive i 30 dager.
+# Kopien inneholder persondata: den skal aldri lagres i repoet eller som
+# «artifact» her, og loggen (offentlig) skal ikke vise innhold eller antall.
+# Feiler noe, sender GitHub en e-post. Se sikkerhetskopi/LES-MEG.md.
+
+on:
+  schedule:
+    - cron: "17 2 * * *" # 03:17 om vinteren, 04:17 om sommeren
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write # for å holde tidsplanen i gang, se siste steg
+
+concurrency:
+  group: kopi
+
+env:
+  PROD_REF: qnjqiwihwtthjemrsfnc
+  REGION: eu-west-1
+
+jobs:
+  kopi:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Er oppsettet klart?
+        id: klar
+        env:
+          DB_PASSORD: ${{ secrets.DB_PASSORD }}
+          DRIVE_LENKE: ${{ secrets.DRIVE_LENKE }}
+        run: |
+          if [ -z "$DB_PASSORD$DRIVE_LENKE" ]; then
+            echo "::notice::Sikkerhetskopien er ikke satt opp ennå."; echo "ja=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          if [ -z "$DB_PASSORD" ] || [ -z "$DRIVE_LENKE" ]; then
+            echo "::error::Mangler hemmeligheten DB_PASSORD eller DRIVE_LENKE."; exit 1
+          fi
+          echo "ja=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.klar.outputs.ja == 'true'
+        with:
+          persist-credentials: false
+
+      - uses: supabase/setup-cli@v1
+        if: steps.klar.outputs.ja == 'true'
+        with:
+          version: latest
+
+      - name: Koble til databasen
+        if: steps.klar.outputs.ja == 'true'
+        env:
+          DB_PASSORD: ${{ secrets.DB_PASSORD }}
+        run: |
+          kodet=$(jq -rn --arg p "$DB_PASSORD" '$p|@uri')
+          echo "::add-mask::$kodet"
+          # GitHub når bare databasen via IPv4, altså Supabase sin «session pooler».
+          for nr in 1 0; do
+            url="postgresql://postgres.$PROD_REF:$kodet@aws-$nr-$REGION.pooler.supabase.com:5432/postgres?sslmode=require"
+            if feil=$(PGCONNECT_TIMEOUT=15 psql "$url" -qAt -c "select 1" 2>&1); then
+              echo "KILDE_URL=$url" >> "$GITHUB_ENV"; echo "Koblet til via aws-$nr."; exit 0
+            fi
+            echo "aws-$nr: $feil"
+          done
+          echo "::error::Kom ikke inn i databasen. Sjekk at DB_PASSORD er riktig, og at prosjektet ikke er satt på pause."; exit 1
+
+      - name: Ta kopi og lås den
+        if: steps.klar.outputs.ja == 'true'
+        id: kopi
+        env:
+          BACKUP_PASSORD: ${{ secrets.DB_PASSORD }}
+        run: sikkerhetskopi/kopier.sh "$RUNNER_TEMP/ut"
+
+      - name: Start en tom database
+        if: steps.klar.outputs.ja == 'true'
+        run: |
+          mkdir -p "$RUNNER_TEMP/tom/supabase" && cd "$RUNNER_TEMP/tom"
+          printf 'project_id = "kopitest"\n[db]\nport = 25322\nshadow_port = 25320\n[api]\nport = 25321\n' > supabase/config.toml
+          supabase db start || { supabase stop --no-backup; sleep 5; supabase db start; }
+
+      - name: Prøv å gjenopprette kopien
+        if: steps.klar.outputs.ja == 'true'
+        env:
+          BACKUP_PASSORD: ${{ secrets.DB_PASSORD }}
+          MAL_URL: postgresql://postgres:postgres@127.0.0.1:25322/postgres
+        run: sikkerhetskopi/gjenopprett.sh "$RUNNER_TEMP"/ut/*.gpg
+
+      # Sendes også når prøven feiler: en kopi som må undersøkes, er bedre enn ingen.
+      - name: Legg kopien i Google Drive
+        if: ${{ !cancelled() && steps.kopi.outcome == 'success' }}
+        env:
+          DRIVE_LENKE: ${{ secrets.DRIVE_LENKE }}
+        run: sikkerhetskopi/last-opp.sh "$RUNNER_TEMP"/ut/*.gpg
+
+      # GitHub skrur av tidsplaner i offentlige repoer etter 60 dager uten
+      # endringer i koden. Å slå den på igjen hver natt holder den i gang.
+      - name: Hold tidsplanen i gang
+        if: steps.klar.outputs.ja == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/sikkerhetskopi.yml/enable"
