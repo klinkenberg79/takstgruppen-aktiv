@@ -1009,6 +1009,7 @@ function personvernHtml() {
       <p class="dempet liten">Databasen og innloggingen ligger hos Supabase, på servere i Irland. Nettsiden hentes fra GitHub, og skrifter og programkode fra Google og jsDelivr. De kan da se IP-adressen din. Appen har ingen reklame eller sporing, og nettleseren husker bare innloggingen og noen enkle valg.</p>
       <h3>Hvor lenge de lagres</h3>
       <p class="dempet liten">Opplysningene blir liggende til du eller admin sletter dem. Kobler du fra Strava, slettes nøkkelen, men øktene som er hentet blir liggende. Sletter du kontoen, forsvinner også øktene dine fra loggen over endrede og slettede økter. Ønsker på oppslagstavla blir stående uten navn.</p>
+      <p class="dempet liten">Hver natt tas det en låst sikkerhetskopi av databasen. Den lagres hos GitHub, bak et passord, i 30 dager. Opplysninger du sletter, kan derfor ligge i en kopi i inntil 30 dager før de er helt borte.</p>
       <h3>Dine rettigheter</h3>
       <p class="dempet liten">Du kan slette kontoen og opplysningene dine selv, nederst under <b>Profil</b>. Du kan også be om innsyn, få en kopi, få feil rettet og protestere mot bruken. Ta kontakt med ${kontakt}. Du kan også klage til <a href="https://www.datatilsynet.no" target="_blank" rel="noopener">Datatilsynet</a>.</p>
     </section>`;
